@@ -2842,8 +2842,12 @@ thermostat:
   temperature: Temperatura
   waiting: In attesa di Home Assistant
 timer:
+  failed: "Non inviato"
+  paused: "In pausa"
+  up: "Tempo scaduto"
   stop: Ferma
 timerstyle:
+  split: Diviso
   banner: Banner
   bar: Barra
   corner: Angolo

@@ -2840,8 +2840,12 @@ thermostat:
   temperature: Temperatur
   waiting: Warte auf Home Assistant
 timer:
+  failed: "Nicht gesendet"
+  paused: "Pausiert"
+  up: "Zeit ist um"
   stop: Stopp
 timerstyle:
+  split: Geteilt
   banner: Banner
   bar: Leiste
   corner: Ecke

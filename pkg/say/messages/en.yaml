@@ -2855,6 +2855,9 @@ thermostat:
   temperature: Temperature
   waiting: Waiting for Home Assistant
 timer:
+  failed: "Not sent"
+  paused: "Paused"
+  up: "Time's up"
   stop: Stop
 timerstyle:
   banner: Banner
@@ -2863,6 +2866,7 @@ timerstyle:
   dial: Dial
   face: Clock face
   full: Full screen
+  split: Split
 todo:
   add: Add an item
   app: Shopping list

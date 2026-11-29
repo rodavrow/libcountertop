@@ -47,11 +47,43 @@ func (t Timer) View(_ *gogui.Window, width, height float32) gogui.View {
 			HAlign:  gogui.HAlignEnd,
 			Content: []gogui.View{block(width/3, h, h/2, s.panel, disc(h/2, s.accent))},
 		})
+	case schema.TimerSplit:
+		gap := s.pad() / 2
+		cellW := (wide - gap) / 2
+		cellH := (height - 2*s.pad() - gap) / 2
+		row := func() gogui.View {
+			return gogui.Row(gogui.ContainerCfg{
+				Padding: gogui.NoPadding,
+				Spacing: gogui.SpacingPx(gap),
+				Content: []gogui.View{s.splitCell(cellW, cellH), s.splitCell(cellW, cellH)},
+			})
+		}
+		return s.screen(gogui.ContainerCfg{
+			Spacing: gogui.SpacingPx(gap),
+			Content: []gogui.View{row(), row()},
+		})
 	}
 	return s.screen(gogui.ContainerCfg{
 		HAlign:  gogui.HAlignCenter,
 		VAlign:  gogui.VAlignBottom,
 		Content: []gogui.View{s.strip(wide, height/5)},
+	})
+}
+
+func (s stage) splitCell(width, height float32) gogui.View {
+	side := height * 0.6
+	key := side * 0.3
+	return gogui.Row(gogui.ContainerCfg{
+		Width:   width,
+		Height:  height,
+		Sizing:  gogui.FixedFixed,
+		Color:   s.panel,
+		Radius:  gogui.RadiusPx(height / 8),
+		Padding: gogui.NoPadding,
+		Spacing: gogui.SpacingPx(key / 2),
+		HAlign:  gogui.HAlignCenter,
+		VAlign:  gogui.VAlignMiddle,
+		Content: []gogui.View{disc(key, s.accent), ring(side, s.accent), disc(key, s.accent)},
 	})
 }
 

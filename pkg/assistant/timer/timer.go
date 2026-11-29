@@ -21,11 +21,21 @@ const (
 
 	ringFor   = 15 * time.Minute
 	ringEvery = 2 * time.Second
+
+	callFor   = 10 * time.Second
+	failShown = 5 * time.Second
 )
 
 type Countdown interface {
 	Show(left, total time.Duration)
 	Clear()
+}
+
+type Home interface {
+	StartTimer(ctx context.Context, node, name string, d time.Duration) (string, error)
+	PauseTimer(ctx context.Context, id string) error
+	ResumeTimer(ctx context.Context, id string) error
+	CancelTimer(ctx context.Context, id string) error
 }
 
 type Options struct {
@@ -34,6 +44,9 @@ type Options struct {
 	RingFor func() time.Duration
 
 	Countdown Countdown
+
+	Home Home
+	Node func() string
 }
 
 type Timers struct {
@@ -42,16 +55,21 @@ type Timers struct {
 	opts  Options
 	names *esphome.TextSensor
 
-	woke chan struct{}
+	woke     chan struct{}
+	starting sync.Mutex
 
-	mu    sync.Mutex
-	held  map[string]*timer
-	local map[string]*time.Timer
-	stop  context.CancelFunc
-	said  string
+	mu      sync.Mutex
+	held    map[string]*timer
+	done    map[string]*timer
+	asked   map[string]uint64
+	started map[string]string
+	failed  map[string]bool
+	stop    context.CancelFunc
+	said    string
 }
 
 type timer struct {
+	first  time.Time
 	name   string
 	total  time.Duration
 	left   time.Duration
@@ -77,8 +95,12 @@ func New(opts Options) *Timers {
 				Category: esphome.CategoryDiagnostic,
 			},
 		},
-		woke: make(chan struct{}, 1),
-		held: map[string]*timer{},
+		woke:    make(chan struct{}, 1),
+		held:    map[string]*timer{},
+		done:    map[string]*timer{},
+		asked:   map[string]uint64{},
+		started: map[string]string{},
+		failed:  map[string]bool{},
 	}
 }
 
@@ -141,31 +163,70 @@ func (t *Timers) Event(e esphome.TimerEvent) {
 }
 
 func (t *Timers) Count(id, name string, d time.Duration) {
-	seconds := uint32(max(d, time.Second) / time.Second)
 	t.mu.Lock()
-	if t.local == nil {
-		t.local = map[string]*time.Timer{}
-	}
-	if old := t.local[id]; old != nil {
-		old.Stop()
-	}
-	t.local[id] = time.AfterFunc(time.Duration(seconds)*time.Second, func() {
-		t.mu.Lock()
-		delete(t.local, id)
-		t.mu.Unlock()
-		t.Event(esphome.TimerEvent{
-			Type:    api.VoiceAssistantTimerEvent_VOICE_ASSISTANT_TIMER_FINISHED,
-			TimerID: id,
-		})
-	})
+	t.asked[id]++
+	n := t.asked[id]
 	t.mu.Unlock()
-	t.Event(esphome.TimerEvent{
-		Type:         api.VoiceAssistantTimerEvent_VOICE_ASSISTANT_TIMER_STARTED,
-		TimerID:      id,
-		Name:         name,
-		TotalSeconds: seconds,
-		SecondsLeft:  seconds,
-		IsActive:     true,
+	safe.Go("timer start", func() { t.count(id, name, d, n) })
+}
+
+func (t *Timers) count(id, name string, d time.Duration, n uint64) {
+	t.starting.Lock()
+	defer t.starting.Unlock()
+
+	t.mu.Lock()
+	if t.asked[id] != n {
+		t.mu.Unlock()
+		return
+	}
+	old := t.started[id]
+	t.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), callFor)
+	defer cancel()
+	if old != "" {
+		if err := t.opts.Home.CancelTimer(ctx, old); err != nil {
+			slog.Debug("timer replace", "timer", old, "err", err)
+		}
+	}
+
+	started, err := t.opts.Home.StartTimer(ctx, t.opts.Node(), name, d)
+	if err != nil {
+		slog.Warn("timer start failed", "name", name, "err", err)
+		return
+	}
+	t.mu.Lock()
+	t.started[id] = started
+	t.mu.Unlock()
+}
+
+func (t *Timers) Pause(id string) { t.control("pause", id, t.opts.Home.PauseTimer) }
+
+func (t *Timers) Resume(id string) { t.control("resume", id, t.opts.Home.ResumeTimer) }
+
+func (t *Timers) Cancel(id string) { t.control("cancel", id, t.opts.Home.CancelTimer) }
+
+func (t *Timers) control(what, id string, do func(context.Context, string) error) {
+	safe.Go("timer "+what, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), callFor)
+		defer cancel()
+		if err := do(ctx, id); err != nil {
+			slog.Warn("timer action failed", "action", what, "timer", id, "err", err)
+			t.fail(id)
+		}
+	})
+}
+
+func (t *Timers) fail(id string) {
+	t.mu.Lock()
+	t.failed[id] = true
+	t.mu.Unlock()
+	t.show()
+	time.AfterFunc(failShown, func() {
+		t.mu.Lock()
+		delete(t.failed, id)
+		t.mu.Unlock()
+		t.show()
 	})
 }
 
@@ -196,6 +257,7 @@ func (t *Timers) Forget() {
 	t.mu.Lock()
 	n := len(t.held)
 	t.held = map[string]*timer{}
+	t.done = map[string]*timer{}
 	t.mu.Unlock()
 
 	if n > 0 {
@@ -225,7 +287,12 @@ func (t *Timers) Stop() bool {
 
 func (t *Timers) set(e esphome.TimerEvent) {
 	t.mu.Lock()
+	first := time.Now()
+	if old, ok := t.held[e.TimerID]; ok {
+		first = old.first
+	}
 	t.held[e.TimerID] = &timer{
+		first:  first,
 		name:   e.Name,
 		total:  time.Duration(e.TotalSeconds) * time.Second,
 		left:   time.Duration(e.SecondsLeft) * time.Second,
@@ -250,7 +317,16 @@ func (t *Timers) finished(e esphome.TimerEvent) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 
+	done := &timer{
+		first: time.Now(),
+		name:  e.Name,
+		total: time.Duration(e.TotalSeconds) * time.Second,
+	}
+	if old, ok := t.held[e.TimerID]; ok {
+		done.first, done.name, done.total = old.first, old.name, old.total
+	}
 	delete(t.held, e.TimerID)
+	t.done[e.TimerID] = done
 	t.start(t.opts)
 }
 
@@ -275,6 +351,7 @@ func (t *Timers) ring(ctx context.Context, sound Options) {
 	defer func() {
 		t.mu.Lock()
 		t.stop = nil
+		t.done = map[string]*timer{}
 		t.mu.Unlock()
 		t.show()
 	}()
@@ -319,7 +396,44 @@ func (t *Timers) now() Card {
 	}
 
 	card.Showing = card.Showing || card.Ringing
+	card.All = t.all(now)
 	return card
+}
+
+func (t *Timers) all(now time.Time) []Entry {
+	type item struct {
+		id   string
+		c    *timer
+		done bool
+	}
+	items := make([]item, 0, len(t.held)+len(t.done))
+	for id, c := range t.held {
+		items = append(items, item{id, c, false})
+	}
+	for id, c := range t.done {
+		items = append(items, item{id, c, true})
+	}
+	slices.SortFunc(items, func(a, b item) int {
+		if c := a.c.first.Compare(b.c.first); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.id, b.id)
+	})
+	out := make([]Entry, 0, len(items))
+	for _, it := range items {
+		e := Entry{
+			ID:     it.id,
+			Name:   cmp.Or(it.c.name, "Timer"),
+			Of:     it.c.total,
+			Done:   it.done,
+			Failed: t.failed[it.id],
+		}
+		if !it.done {
+			e.Left, e.Paused = it.c.remaining(now), !it.c.active
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 func (t *Timers) show() {

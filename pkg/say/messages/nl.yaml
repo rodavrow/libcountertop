@@ -2840,8 +2840,12 @@ thermostat:
   temperature: Temperatuur
   waiting: Wachten op Home Assistant
 timer:
+  failed: "Niet verzonden"
+  paused: "Gepauzeerd"
+  up: "Tijd is om"
   stop: Stop
 timerstyle:
+  split: Gesplitst
   banner: Banner
   bar: Balk
   corner: Hoek

@@ -1,6 +1,11 @@
 package timer
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -236,34 +241,134 @@ func TestTheAlarmIsReleasedWhenTheRingingStops(t *testing.T) {
 	t.Error("the alarm was never released")
 }
 
-func TestALocalTimerShowsThenRingsByItself(t *testing.T) {
-	var sounded atomic.Bool
-	ts := New(Options{Chime: func() { sounded.Store(true) }})
-
-	ts.Count("step", "Simmer", time.Second)
-	if card := ts.Now(); !card.Showing || card.Name != "Simmer" || card.Of != time.Second {
-		t.Fatalf("showing %+v, want Simmer counting one second", card)
-	}
-	deadline := time.Now().Add(3 * time.Second)
-	for (!ts.Ringing() || !sounded.Load()) && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
-	}
-	if !ts.Ringing() || !sounded.Load() {
-		t.Fatal("a local timer did not ring when it ran out")
-	}
-	ts.Stop()
+type house struct {
+	heard  chan string
+	refuse error
+	hold   chan struct{}
+	next   atomic.Int32
 }
 
-func TestRestartingALocalTimerKeepsOnlyTheNewOne(t *testing.T) {
-	ts := New(Options{})
+func newHouse() *house { return &house{heard: make(chan string, 16)} }
+
+func (h *house) StartTimer(_ context.Context, node, name string, d time.Duration) (string, error) {
+	id := fmt.Sprintf("ha-%d", h.next.Add(1))
+	h.heard <- fmt.Sprintf("start %s %s %s as %s", node, name, d, id)
+	return id, h.refuse
+}
+
+func (h *house) PauseTimer(_ context.Context, id string) error {
+	if h.hold != nil {
+		<-h.hold
+	}
+	h.heard <- "pause " + id
+	return h.refuse
+}
+
+func (h *house) ResumeTimer(_ context.Context, id string) error {
+	h.heard <- "resume " + id
+	return h.refuse
+}
+
+func (h *house) CancelTimer(_ context.Context, id string) error {
+	h.heard <- "cancel " + id
+	return h.refuse
+}
+
+func (h *house) next1(t *testing.T) string {
+	t.Helper()
+	select {
+	case s := <-h.heard:
+		return s
+	case <-time.After(2 * time.Second):
+		t.Fatal("Home Assistant was never called")
+		return ""
+	}
+}
+
+func homed(h *house) *Timers {
+	return New(Options{Home: h, Node: func() string { return "kitchen" }})
+}
+
+func TestARecipeTimerIsStartedInHomeAssistant(t *testing.T) {
+	h := newHouse()
+	homed(h).Count("step", "Simmer", 90*time.Second)
+	if got := h.next1(t); got != "start kitchen Simmer 1m30s as ha-1" {
+		t.Errorf("heard %q", got)
+	}
+}
+
+func TestRestartingARecipeTimerLeavesOnlyTheNewOne(t *testing.T) {
+	h := newHouse()
+	ts := homed(h)
 	ts.Count("step", "Rest", time.Hour)
 	ts.Count("step", "Rest", 2*time.Hour)
-	ts.mu.Lock()
-	n := len(ts.local)
-	ts.mu.Unlock()
-	if card := ts.Now(); n != 1 || card.Of != 2*time.Hour {
-		t.Errorf("%d local timers, showing %+v, want one of two hours", n, card)
+
+	var heard []string
+	for {
+		s := h.next1(t)
+		heard = append(heard, s)
+		if strings.Contains(s, " 2h0m0s ") {
+			break
+		}
 	}
+	for _, s := range heard {
+		if !strings.HasPrefix(s, "start ") || strings.Contains(s, " 2h0m0s ") {
+			continue
+		}
+		id := s[strings.LastIndex(s, " ")+1:]
+		if !slices.Contains(heard, "cancel "+id) {
+			t.Errorf("the first timer %s was left running: %q", id, heard)
+		}
+	}
+}
+
+func TestPauseResumeAndCancelReachHomeAssistant(t *testing.T) {
+	h := newHouse()
+	ts := homed(h)
+	ts.Pause("a")
+	ts.Resume("b")
+	ts.Cancel("c")
+	heard := []string{h.next1(t), h.next1(t), h.next1(t)}
+	slices.Sort(heard)
+	if want := []string{"cancel c", "pause a", "resume b"}; !slices.Equal(heard, want) {
+		t.Errorf("heard %q, want %q", heard, want)
+	}
+}
+
+func TestAKeyNeverWaitsForHomeAssistant(t *testing.T) {
+	h := newHouse()
+	h.hold = make(chan struct{})
+	ts := homed(h)
+
+	begun := time.Now()
+	ts.Pause("pasta")
+	if took := time.Since(begun); took > 100*time.Millisecond {
+		t.Errorf("the key waited %s for Home Assistant", took)
+	}
+	close(h.hold)
+	if got := h.next1(t); got != "pause pasta" {
+		t.Errorf("heard %q", got)
+	}
+}
+
+func TestARefusedKeyMarksItsTimer(t *testing.T) {
+	h := newHouse()
+	h.refuse = errors.New("no such action")
+	ts := homed(h)
+	ts.Event(started("pasta", 600))
+	ts.Event(started("eggs", 240))
+
+	ts.Pause("pasta")
+	h.next1(t)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		all := ts.Now().All
+		if all[0].Failed && !all[1].Failed {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Errorf("the refused timer was not marked: %+v", ts.Now().All)
 }
 
 func TestASilentRingShowsWithoutTheAlarm(t *testing.T) {
