@@ -108,6 +108,14 @@ func (w LoungeWriter) Screens(device, music, video string) error {
 	return w.s.Update(func(l *Lounge) { l.Device, l.Music, l.Video = device, music, video })
 }
 
+type DialWriter struct{ s storage.Section[Dial] }
+
+func NewDialWriter(s storage.Section[Dial]) DialWriter { return DialWriter{s: s} }
+
+func (w DialWriter) Screens(device, music, video, tv string) error {
+	return w.s.Update(func(d *Dial) { d.Device, d.Music, d.Video, d.TV = device, music, video, tv })
+}
+
 type ClockWriter struct{ s storage.Section[Clock] }
 
 func NewClockWriter(s storage.Section[Clock]) ClockWriter { return ClockWriter{s: s} }

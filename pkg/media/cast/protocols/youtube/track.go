@@ -11,8 +11,25 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/media/youtube"
 )
 
+type Media interface {
+	Info() youtube.Info
+	Read(ctx context.Context, pcm []int16) (int, error)
+	Start() time.Duration
+	Elapsed() time.Duration
+	Window() (oldest, edge time.Time, ok bool)
+	Base() time.Time
+	Marks() []playback.Mark
+	Fast()
+	Seek(to time.Duration)
+	Pictured() bool
+	Pictures(ctx context.Context) (io.ReadCloser, time.Duration, error)
+	Live(ctx context.Context) (playback.Picture, error)
+	Showing() playback.Showing
+	Close()
+}
+
 type track struct {
-	*youtube.Track
+	Media
 
 	station *station
 	stalled atomic.Bool
@@ -33,6 +50,9 @@ func openTrack(
 	id string,
 	at time.Duration,
 ) (*track, error) {
+	if st != nil && st.theme == ThemeTV {
+		return openTV(ctx, st, id, at)
+	}
 	t := &track{station: st}
 	inner, err := youtube.Open(ctx, r, id, youtube.Options{
 		At:       at,
@@ -44,26 +64,26 @@ func openTrack(
 	if err != nil {
 		return nil, err
 	}
-	t.Track = inner
+	t.Media = inner
 	return t, nil
 }
 
 func (t *track) Pictured() bool {
-	return t.station != nil && t.station.pictured() && t.Track.Pictured()
+	return t.station != nil && t.station.pictured() && t.Media.Pictured()
 }
 
 func (t *track) Pictures(ctx context.Context) (io.ReadCloser, time.Duration, error) {
 	if !t.Pictured() {
 		return nil, 0, nil
 	}
-	return t.Track.Pictures(ctx)
+	return t.Media.Pictures(ctx)
 }
 
 func (t *track) Live(ctx context.Context) (playback.Picture, error) {
 	if !t.Pictured() {
 		return playback.Picture{}, nil
 	}
-	return t.Track.Live(ctx)
+	return t.Media.Live(ctx)
 }
 
 func (t *track) Logo() string {
@@ -93,12 +113,20 @@ func (t *track) tell() {
 }
 
 func (t *track) Showing() playback.Showing {
-	s := t.Track.Showing()
+	s := t.Media.Showing()
 	if t.station != nil {
 		s.HasPrevious, s.HasNext = t.station.around()
 		s.Upcoming = t.station.coming()
 	}
 	return s
+}
+
+func (t *track) Seek(to time.Duration) {
+	if t.station != nil && t.station.theme == ThemeTV {
+		go t.station.seek(max(to, 0))
+		return
+	}
+	t.Media.Seek(to)
 }
 
 func (t *track) Label() string {
@@ -110,10 +138,10 @@ func (t *track) Label() string {
 
 func (t *track) Play()     { t.station.play() }
 func (t *track) Pause()    { t.station.pause() }
-func (t *track) Stop()     { t.station.stop() }
+func (t *track) Stop()     { t.station.leave() }
 func (t *track) Next()     { t.station.step(1) }
 func (t *track) Previous() { t.station.step(-1) }
 
 func (s *station) pictured() bool {
-	return s.env.Video != nil && s.theme == ThemeYouTube
+	return s.env.Video != nil && (s.theme == ThemeYouTube || s.theme == ThemeTV)
 }

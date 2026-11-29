@@ -29,6 +29,7 @@ type station struct {
 	theme   string
 	env     cast.Env
 	resolve *youtube.Resolver
+	tv      TV
 	ctx     context.Context
 
 	mu      sync.Mutex
@@ -88,13 +89,14 @@ func (s *station) quiet(d time.Duration) bool {
 	return s.cur == nil && s.opening == nil && time.Since(s.lastHeard) >= d
 }
 
-func newStation(ctx context.Context, theme string, env cast.Env) *station {
+func newStation(ctx context.Context, theme string, env cast.Env, tv TV) *station {
 	r := youtube.NewResolver(env.HTTP, env.Video)
 	r.Resample = env.Resample
 	s := &station{
 		theme:   theme,
 		env:     env,
 		resolve: r,
+		tv:      tv,
 		ctx:     ctx,
 		loud:    make(chan struct{}, 1),
 	}
@@ -290,7 +292,11 @@ func (s *station) handle(m Message) {
 	case "remoteDisconnected":
 		s.mu.Lock()
 		s.phones = slices.DeleteFunc(s.phones, func(id string) bool { return id == f["id"] })
+		alone := len(s.phones) == 0
 		s.mu.Unlock()
+		if alone && !s.env.Preferences.Settings().YouTube.KeepPlaying {
+			s.stop()
+		}
 		s.attend()
 	case "loungeStatus":
 		s.send(
@@ -652,6 +658,16 @@ func (s *station) step(by int) {
 func (s *station) stop() {
 	s.halt()
 	s.report(stateStopped)
+}
+
+func (s *station) leave() {
+	s.send(Out{Name: "loungeScreenDisconnected"})
+	s.halt()
+	s.publish("", nil, stateStopped)
+	s.mu.Lock()
+	s.phones = nil
+	s.mu.Unlock()
+	s.attend()
 }
 
 func (s *station) finished(t *track) {

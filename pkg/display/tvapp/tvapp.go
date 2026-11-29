@@ -140,25 +140,33 @@ func (a *App) build(w *gogui.Window) gogui.View {
 	a.mu.Lock()
 	filter, problem := a.filter, a.problem
 	a.mu.Unlock()
-	views := []gogui.View{a.picker(tvs, tv, width), a.now(w, tv, width)}
+	find := []gogui.View{}
+	if picker := a.picker(tvs, tv); picker != nil {
+		find = append(find, picker)
+	}
+	find = append(find, a.o.UI.Search(gogui.InputCfg{
+		ID:          "tv-find",
+		Text:        filter,
+		Placeholder: say.T("tv.find"),
+		Sizing:      gogui.FillFit,
+		OnTextChanged: func(text string, e gogui.EventCtx) {
+			a.mu.Lock()
+			a.filter = text
+			a.mu.Unlock()
+			e.Window.InvalidateLayout()
+		},
+	}, nil))
+	views := []gogui.View{gogui.Row(gogui.ContainerCfg{
+		Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingMedium,
+		VAlign: gogui.VAlignMiddle, Content: find,
+	})}
+	if now := a.now(w, tv, width); now != nil {
+		views = append(views, now)
+	}
 	if problem != "" {
 		views = append(views, gogui.Label(problem, widgets.Secondary()))
 	}
-	views = append(views,
-		a.o.UI.Search(gogui.InputCfg{
-			ID:          "tv-find",
-			Text:        filter,
-			Placeholder: say.T("tv.find"),
-			Sizing:      gogui.FillFit,
-			OnTextChanged: func(text string, e gogui.EventCtx) {
-				a.mu.Lock()
-				a.filter = text
-				a.mu.Unlock()
-				e.Window.InvalidateLayout()
-			},
-		}, nil),
-		a.guide(w, tv, order(channels, filter, a.o.Guide.Favorites()), width),
-	)
+	views = append(views, a.guide(w, tv, order(channels, filter, a.o.Guide.Favorites()), width))
 	return gogui.Column(gogui.ContainerCfg{
 		Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.SpacingMedium,
 		Content: views,
@@ -206,21 +214,35 @@ func (a *App) sorted(tvs []yttv.TV) []yttv.TV {
 	return out
 }
 
-func (a *App) picker(tvs []yttv.TV, chosen yttv.TV, width float32) gogui.View {
-	sorted := a.sorted(tvs)
-	tabs := make([]widgets.Tab, 0, len(sorted))
-	for _, t := range sorted {
-		tabs = append(tabs, widgets.Tab{Key: t.Entity, Label: a.label(t)})
+func (a *App) picker(tvs []yttv.TV, chosen yttv.TV) gogui.View {
+	if len(tvs) < 2 {
+		return nil
 	}
-	return a.o.UI.TabStrip(widgets.TabStripCfg{
-		ID:     "tv-picker",
-		Tabs:   tabs,
-		Chosen: chosen.Entity,
-		Width:  width,
-		Pick: func(entity string) {
+	sorted := a.sorted(tvs)
+	options := make([]gogui.SelectOption, 0, len(sorted))
+	for _, t := range sorted {
+		options = append(options, gogui.NewSelectOption(a.label(t), t.Entity))
+	}
+	reach := style.Reach()
+	return gogui.Select(gogui.SelectCfg{
+		ID: "tv-picker",
+		A11YCfg: gogui.A11YCfg{
+			A11YLabel: say.F("tv.watch", map[string]any{"TV": a.label(chosen)}),
+		},
+		TextStyle: gogui.CurrentTheme().Cfg.TextStyleDef,
+		Options:   options,
+		Selected:  []string{chosen.Entity},
+		Padding:   gogui.NewPadding(reach*0.18, reach*0.32, reach*0.18, reach*0.32),
+		Radius:    gogui.RadiusLarge,
+		Sizing:    gogui.FitFit,
+		OnSelect: func(values []string, e gogui.EventCtx) {
+			if len(values) == 0 {
+				return
+			}
 			a.mu.Lock()
-			a.chosen, a.problem = entity, ""
+			a.chosen, a.problem = values[0], ""
 			a.mu.Unlock()
+			e.Window.InvalidateLayout()
 		},
 	})
 }
@@ -283,7 +305,7 @@ func (a *App) now(w *gogui.Window, tv yttv.TV, width float32) gogui.View {
 		)
 	}
 	if !active {
-		return gogui.Label(say.T("tv.quiet"), widgets.Secondary())
+		return nil
 	}
 	room := width - reach*6
 	text := gogui.Column(gogui.ContainerCfg{

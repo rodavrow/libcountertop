@@ -126,6 +126,7 @@ func record(p Peer) []string {
 		"caps=" + strings.Join(p.Caps, ","),
 		"secure=" + strconv.Itoa(p.Secure),
 		"arbitration=" + strconv.Itoa(p.Arbitration),
+		"dial=" + strconv.Itoa(p.Dial),
 	}
 }
 func (d *Discovery) advertise(ctx context.Context) {
@@ -241,6 +242,9 @@ func parse(e *zeroconf.ServiceEntry, now time.Time) Peer {
 	}
 	if n, err := strconv.Atoi(txt["arbitration"]); err == nil {
 		p.Arbitration = n
+	}
+	if n, err := strconv.Atoi(txt["dial"]); err == nil {
+		p.Dial = n
 	}
 	if p.Name == "" {
 		p.Name = e.Instance

@@ -54,6 +54,8 @@ var Shared = Coverage{
 		"Cast.Oracle":               "cast.oracle",
 		"Cast.Bundle":               "cast.bundle",
 		"Cast.Forecast":             "cast.forecast",
+		"Dial.Enabled":              "dial.enabled",
+		"Dial.KeepPlaying":          "dial.keep_playing",
 		"Sendspin.Enabled":          "media.sendspin",
 		"AirPlay.Enabled":           "media.airplay",
 		"AirPlay.Audio":             "media.airplay_audio_mode",
@@ -263,6 +265,11 @@ var Shared = Coverage{
 		"Update.LastVersion": "the version last announced to Home Assistant, written by the firmware feature itself",
 
 		"Network.Address": "read back from the lease, not chosen",
+
+		"Dial.Device": "the DIAL lounge's device id, made the first time it runs",
+		"Dial.Music":  "the DIAL lounge's YouTube Music screen, issued by YouTube",
+		"Dial.Video":  "the DIAL lounge's YouTube screen, issued by YouTube",
+		"Dial.TV":     "the DIAL lounge's YouTube TV screen, issued by YouTube",
 
 		"Time.Home":   "not wired yet",
 		"Time.Chosen": "not wired yet",

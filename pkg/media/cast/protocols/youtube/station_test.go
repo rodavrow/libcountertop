@@ -145,6 +145,7 @@ func TestAVideoPlaysThroughToItsEnd(t *testing.T) {
 		ctx,
 		ThemeMusic,
 		cast.Env{HTTP: &http.Client{Timeout: time.Minute}, Output: out},
+		nil,
 	)
 	st.handle(
 		Message{
@@ -175,6 +176,7 @@ func TestTheStationPublishesToCast(t *testing.T) {
 		context.Background(),
 		ThemeYouTube,
 		cast.Env{Publish: func(_ cast.Controls, p *cast.Published) { got = append(got, p) }},
+		nil,
 	)
 	s.list, s.index = "PL1", 2
 	s.reportLoading("vid", 0)

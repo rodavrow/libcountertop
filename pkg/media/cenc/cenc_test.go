@@ -268,6 +268,26 @@ func TestASencBoxGivesTheSameAsAuxiliaryInfo(t *testing.T) {
 	checkPictures(t, samples, want, [][16]byte{trackKey, trackKey})
 }
 
+func TestAFragmentWithoutEncryptionInfoIsClearLead(t *testing.T) {
+	tr, _ := ParseInit(videoInit(90000))
+	want := twoPictures()
+	samples, _, err := ParseFragment(tr, segmentOf(0, want, false, false, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(samples) != len(want) {
+		t.Fatalf("%d samples", len(samples))
+	}
+	for i, s := range samples {
+		if s.Encrypted || s.IV != ([16]byte{}) || len(s.Subsamples) != 0 {
+			t.Errorf("#%d encrypted %v iv %x subsamples %v", i, s.Encrypted, s.IV, s.Subsamples)
+		}
+		if !bytes.Equal(s.Data, want[i].data) {
+			t.Errorf("#%d data %x", i, s.Data)
+		}
+	}
+}
+
 func TestASampleGroupOverridesTheTracksKey(t *testing.T) {
 	tr, _ := ParseInit(videoInit(90000))
 	want := twoPictures()

@@ -374,6 +374,9 @@ func (f *fragment) resolve(t Track, file []byte) ([]Sample, error) {
 			g := f.groups[f.groupOf[i]-1]
 			protected, ivSize, kid, constIV = g.protected, g.ivSize, g.keyID, g.constIV
 		}
+		if protected && ivSize > 0 && i >= len(aux) {
+			protected = false
+		}
 		if protected {
 			s.Encrypted = true
 			s.KeyID = kid

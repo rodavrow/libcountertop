@@ -20,10 +20,12 @@ const firstRetry = 2 * time.Second
 var themes = map[string]string{
 	"2DB7CC49": ThemeMusic,
 	"233637DE": ThemeYouTube,
+	"32EAB1DF": ThemeTV,
 }
 
 type screens struct {
 	opts cast.Env
+	tv   TV
 
 	mu       sync.Mutex
 	id       preferences.YouTube
@@ -34,8 +36,8 @@ type screens struct {
 
 const Idle = 10 * time.Minute
 
-func newScreens(opts cast.Env) *screens {
-	s := &screens{opts: opts, id: opts.Preferences.Settings().YouTube}
+func newScreens(opts cast.Env, tv TV) *screens {
+	s := &screens{opts: opts, tv: tv, id: opts.Preferences.Settings().YouTube}
 	if s.id.Device == "" {
 		s.id.Device = uuid()
 		s.save()
@@ -45,7 +47,7 @@ func newScreens(opts cast.Env) *screens {
 
 func (s *screens) screen(app string) (string, string, bool) {
 	theme, ok := themes[app]
-	if !ok {
+	if !ok || !s.offers(theme) {
 		return "", "", false
 	}
 	s.mu.Lock()
@@ -54,18 +56,34 @@ func (s *screens) screen(app string) (string, string, bool) {
 	return id, s.id.Device, id != ""
 }
 
+func (s *screens) offers(theme string) bool { return theme != ThemeTV || s.tv != nil }
+
+func (s *screens) themes() []string {
+	out := []string{ThemeMusic, ThemeYouTube}
+	if s.tv != nil {
+		out = append(out, ThemeTV)
+	}
+	return out
+}
+
 func (s *screens) screenID(theme string) string {
-	if theme == ThemeMusic {
+	switch theme {
+	case ThemeMusic:
 		return s.id.Music
+	case ThemeTV:
+		return s.id.TV
 	}
 	return s.id.Video
 }
 
 func (s *screens) setScreenID(theme, id string) {
 	s.mu.Lock()
-	if theme == ThemeMusic {
+	switch theme {
+	case ThemeMusic:
 		s.id.Music = id
-	} else {
+	case ThemeTV:
+		s.id.TV = id
+	default:
 		s.id.Video = id
 	}
 	s.mu.Unlock()
@@ -76,7 +94,7 @@ func (s *screens) save() {
 	s.mu.Lock()
 	id := s.id
 	s.mu.Unlock()
-	if err := s.opts.Preferences.SaveScreens(id.Device, id.Music, id.Video); err != nil {
+	if err := s.opts.Preferences.SaveScreens(id.Device, id.Music, id.Video, id.TV); err != nil {
 		slog.Warn("saving the youtube screens", "err", err)
 	}
 }
@@ -87,8 +105,8 @@ func (s *screens) run(ctx context.Context) {
 	s.stations = map[string]*station{}
 	s.live = map[string]bool{}
 	onDemand := s.opts.Preferences.Settings().YouTube.OnDemand
-	for _, theme := range []string{ThemeMusic, ThemeYouTube} {
-		s.stations[theme] = newStation(ctx, theme, s.opts)
+	for _, theme := range s.themes() {
+		s.stations[theme] = newStation(ctx, theme, s.opts, s.tv)
 	}
 	s.mu.Unlock()
 	slog.Info(
@@ -99,7 +117,7 @@ func (s *screens) run(ctx context.Context) {
 	if onDemand {
 		return
 	}
-	for _, theme := range []string{ThemeMusic, ThemeYouTube} {
+	for _, theme := range s.themes() {
 		s.start(theme, ctx)
 	}
 }
@@ -173,34 +191,17 @@ func (s *screens) keep(ctx context.Context, st *station) {
 
 func (s *screens) bound(ctx context.Context, st *station) error {
 	theme := st.theme
-	s.mu.Lock()
-	id := s.screenID(theme)
-	device := s.id.Device
-	s.mu.Unlock()
-
-	if id == "" {
-		fresh, err := NewScreenID(ctx, s.opts.HTTP)
-		if err != nil {
-			return fmt.Errorf("a screen id: %w", err)
-		}
-		s.setScreenID(theme, fresh)
-		id = fresh
-		slog.Info("youtube lounge screen issued", "theme", theme, "screen", id)
+	screen, err := s.issue(ctx, theme)
+	if err != nil {
+		return err
 	}
+	id := screen.ID
 
 	token, err := LoungeToken(ctx, s.opts.HTTP, id)
 	if err != nil {
 		return fmt.Errorf("a lounge token: %w", err)
 	}
 
-	screen := Screen{
-		ID:     id,
-		Device: device,
-		Name:   s.opts.Name,
-		Theme:  theme,
-		Brand:  s.opts.Model,
-		Model:  s.opts.Model,
-	}
 	sess, err := Bind(ctx, s.opts.HTTP, s.opts.Long, screen, token)
 	if err != nil {
 		return fmt.Errorf("binding: %w", err)
@@ -242,6 +243,57 @@ func (s *screens) bound(ctx context.Context, st *station) error {
 		}
 	}
 	return nil
+}
+
+func (s *screens) issue(ctx context.Context, theme string) (Screen, error) {
+	s.mu.Lock()
+	id := s.screenID(theme)
+	device := s.id.Device
+	s.mu.Unlock()
+
+	if id == "" {
+		fresh, err := NewScreenID(ctx, s.opts.HTTP)
+		if err != nil {
+			return Screen{}, fmt.Errorf("a screen id: %w", err)
+		}
+		s.setScreenID(theme, fresh)
+		id = fresh
+		slog.Info("youtube lounge screen issued", "theme", theme, "screen", id)
+	}
+	return Screen{
+		ID:     id,
+		Device: device,
+		Name:   s.opts.Name,
+		Theme:  theme,
+		Brand:  s.opts.Model,
+		Model:  s.opts.Model,
+	}, nil
+}
+
+func (s *screens) pair(ctx context.Context, theme, code string) error {
+	app, ok := appOf(theme)
+	if !ok {
+		return fmt.Errorf("youtube: no screen for theme %q", theme)
+	}
+	screen, err := s.issue(ctx, theme)
+	if err != nil {
+		return err
+	}
+	if err := RegisterPairingCode(ctx, s.opts.HTTP, screen, code); err != nil {
+		return fmt.Errorf("registering a pairing code: %w", err)
+	}
+	slog.Info("youtube lounge paired", "theme", theme, "screen", screen.ID)
+	s.wake(app)
+	return nil
+}
+
+func appOf(theme string) (string, bool) {
+	for app, t := range themes {
+		if t == theme {
+			return app, true
+		}
+	}
+	return "", false
 }
 
 func wait(ctx context.Context, d time.Duration) {

@@ -1,16 +1,17 @@
 package preferences
 
 type YouTube struct {
-	Device, Music, Video string
-	Skip                 []string
-	OnDemand             bool
+	Device, Music, Video, TV string
+	Skip                     []string
+	OnDemand                 bool
+	KeepPlaying              bool
 }
 type Settings struct {
 	YouTube YouTube
 }
 type Provider struct {
 	Read   func() Settings
-	Save   func(device, music, video string) error
+	Save   func(device, music, video, tv string) error
 	Prefix string
 }
 
@@ -21,9 +22,9 @@ func (p Provider) Settings() Settings {
 	return Settings{YouTube: YouTube{Skip: []string{"sponsor"}}}
 }
 
-func (p Provider) SaveScreens(device, music, video string) error {
+func (p Provider) SaveScreens(device, music, video, tv string) error {
 	if p.Save != nil {
-		return p.Save(device, music, video)
+		return p.Save(device, music, video, tv)
 	}
 	return nil
 }

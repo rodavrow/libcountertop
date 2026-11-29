@@ -49,6 +49,7 @@ type Peer struct {
 	Port        int
 	Secure      int
 	Arbitration int
+	Dial        int
 	Standing    Standing
 	Seen        time.Time
 }

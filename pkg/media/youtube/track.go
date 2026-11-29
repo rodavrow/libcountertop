@@ -31,7 +31,7 @@ const (
 	wallFloor   = 20 * 365 * 24 * time.Hour
 	rewindLeast = time.Minute
 	liveSlack   = 15 * time.Second
-	liveLead    = 10 * time.Second
+	LiveLead    = 10 * time.Second
 )
 
 type Options struct {
@@ -121,7 +121,7 @@ func openLive(ctx context.Context, r *Resolver, l *Live, o Options) (*Track, err
 			Tallest:   limits.Tallest,
 			Fastest:   limits.Fastest,
 			SoundOnly: r.target == nil,
-			Lead:      liveLead,
+			Lead:      LiveLead,
 			From:      from,
 			Resample:  r.Resample,
 		},
@@ -450,7 +450,7 @@ func (t *Track) Showing() playback.Showing {
 	}
 	if oldest, edge, ok := t.Window(); ok && edge.Sub(oldest) >= rewindLeast && !t.base.IsZero() {
 		s.Length = edge.Sub(t.base)
-		s.LiveWithin = liveLead + liveSlack
+		s.LiveWithin = LiveLead + liveSlack
 	}
 	return s
 }

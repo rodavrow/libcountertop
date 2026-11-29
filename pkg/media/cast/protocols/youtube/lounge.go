@@ -18,10 +18,11 @@ import (
 
 const Base = "https://www.youtube.com/api/lounge"
 
-// The themes a screen binds with: YouTube's own and YouTube Music's.
+// The themes a screen binds with: YouTube's, YouTube Music's and YouTube TV's.
 const (
 	ThemeYouTube = "cl"
 	ThemeMusic   = "m"
+	ThemeTV      = "up"
 )
 
 // What a Chromecast calls itself on the lounge, from a captured session.
@@ -110,6 +111,29 @@ func LoungeToken(ctx context.Context, c *http.Client, screen string) (Token, err
 		Token:   s.LoungeToken,
 		Expires: time.UnixMilli(s.Expiration),
 	}, nil
+}
+
+func RegisterPairingCode(ctx context.Context, c *http.Client, screen Screen, code string) error {
+	form := url.Values{
+		"access_type":  {"permanent"},
+		"app":          {ScreenApp},
+		"pairing_code": {code},
+		"screen_id":    {screen.ID},
+		"screen_name":  {screen.Name},
+		"device_id":    {screen.Device},
+	}
+	req, err := http.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		Base+"/pairing/register_pairing_code",
+		strings.NewReader(form.Encode()),
+	)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	_, err = do(c, req)
+	return err
 }
 
 type Session struct {

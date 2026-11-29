@@ -62,6 +62,8 @@ func Preferences(
 				OnDemand: l.OnDemand,
 			}}
 		},
-		Save: schema.NewLoungeWriter(lounge).Screens,
+		Save: func(device, music, video, _ string) error {
+			return schema.NewLoungeWriter(lounge).Screens(device, music, video)
+		},
 	}
 }

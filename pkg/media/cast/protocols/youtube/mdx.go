@@ -26,10 +26,10 @@ type Protocol struct {
 	keeper  *screens
 }
 
-func Maker(env cast.Env) cast.Protocol { return New(env) }
+func Maker(env cast.Env) cast.Protocol { return New(env, nil) }
 
-func New(env cast.Env) *Protocol {
-	k := newScreens(env)
+func New(env cast.Env, tv TV) *Protocol {
+	k := newScreens(env, tv)
 	return &Protocol{screens: k.screen, keeper: k}
 }
 

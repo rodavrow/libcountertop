@@ -17,6 +17,7 @@ type Shared struct {
 	Cast       Cast       `json:"cast"`
 	Clock      Clock      `json:"clock"`
 	Diag       Diag       `json:"diag"`
+	Dial       Dial       `json:"dial"`
 	Doorbell   Doorbell   `json:"doorbell"`
 	Feedback   Feedback   `json:"feedback"`
 	Frontend   Frontend   `json:"frontend"`
@@ -118,6 +119,7 @@ type Sections[C any] struct {
 	Cast       storage.Binding[C, Cast]
 	Clock      storage.Binding[C, Clock]
 	Diag       storage.Binding[C, Diag]
+	Dial       storage.Binding[C, Dial]
 	Doorbell   storage.Binding[C, Doorbell]
 	Feedback   storage.Binding[C, Feedback]
 	Frontend   storage.Binding[C, Frontend]
@@ -165,6 +167,7 @@ func NewSections[C any](store func() *storage.Store[C], shared func(*C) *Shared)
 		Cast:      bind(store, shared, func(s *Shared) *Cast { return &s.Cast }),
 		Clock:     bind(store, shared, func(s *Shared) *Clock { return &s.Clock }),
 		Diag:      bind(store, shared, func(s *Shared) *Diag { return &s.Diag }),
+		Dial:      bind(store, shared, func(s *Shared) *Dial { return &s.Dial }),
 		Doorbell:  bind(store, shared, func(s *Shared) *Doorbell { return &s.Doorbell }),
 		Feedback:  bind(store, shared, func(s *Shared) *Feedback { return &s.Feedback }),
 		Frontend:  bind(store, shared, func(s *Shared) *Frontend { return &s.Frontend }),
