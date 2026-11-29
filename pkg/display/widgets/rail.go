@@ -12,6 +12,7 @@ import (
 
 type RailEntry struct {
 	Label, Glyph string
+	SVG          string
 	Open         func()
 }
 type RailOptions struct {
@@ -55,6 +56,12 @@ func (kit *Toolkit) Rail(w *gogui.Window, options RailOptions) gogui.View {
 		face := gogui.Label(e.Label, st)
 		if e.Glyph != "" {
 			face = gogui.Label(e.Glyph, st)
+		}
+		if e.SVG != "" {
+			face = gogui.Svg(gogui.SvgCfg{
+				ID: fmt.Sprintf("rail-svg-%d", i), SvgData: e.SVG, Width: st.Size, Height: st.Size,
+				Color: st.Color,
+			})
 		}
 		cfg.Content = []gogui.View{face}
 		buttons = append(buttons, kit.Pressable(gogui.Row, cfg, func(gogui.EventCtx) {

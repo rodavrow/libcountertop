@@ -24,6 +24,7 @@ const (
 	AppHomeAlarm  = "homealarm"
 	AppPhotos     = "photos"
 	AppPlex       = "plex"
+	AppJellyfin   = "jellyfin"
 	AppRecipes    = "recipes"
 	AppThermostat = "thermostat"
 	AppTV         = "tv"

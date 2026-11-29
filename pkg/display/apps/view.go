@@ -231,12 +231,22 @@ func face(app App, star gogui.View, width, height float32) gogui.View {
 				HAlign:  gogui.HAlignCenter,
 				VAlign:  gogui.VAlignMiddle,
 				Content: []gogui.View{
-					gogui.Label(icons.Glyph(icons.Named(app.Icon)), icon),
+					glyph(app, icon),
 					gogui.Label(app.Label(), t.Cfg.TextStyleDef),
 				},
 			}),
 		},
 	})
+}
+
+func glyph(app App, st gogui.TextStyle) gogui.View {
+	if app.SVG != "" {
+		return gogui.Svg(gogui.SvgCfg{
+			ID: "app-svg-" + app.ID, SvgData: app.SVG, Width: st.Size, Height: st.Size,
+			Color: st.Color,
+		})
+	}
+	return gogui.Label(icons.Glyph(icons.Named(app.Icon)), st)
 }
 
 func (a *Apps) settling() bool {

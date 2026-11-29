@@ -1111,6 +1111,9 @@ features:
   dial:
     _: YouTube casting
     hint: YouTube, YouTube Music and YouTube TV without Google Cast
+  jellyfin:
+    _: Jellyfin
+    hint: Server and sign-in
   mealie:
     _: Mealie
     hint: Recipes and cook mode
@@ -1607,6 +1610,86 @@ ink:
   red: Red
   theme: Theme
   violet: Violet
+jellyfin:
+  app: Jellyfin
+  asking: Getting a sign-in code…
+  connecting: Connecting to Jellyfin…
+  refused: Jellyfin signed this device out
+  unreachable: 'Can''t reach your Jellyfin server'
+  user: Signed in as
+  row:
+    resume: Continue watching
+    nextup: Next up
+    latest: Recently added
+    latest_in: 'Recently added in {{.Name}}'
+  search:
+    _: Search
+    hint: Search movies, shows and music
+    movies: Movies
+    shows: Shows
+    episodes: Episodes
+    music: Music
+  sort:
+    _: 'Sort: {{.Name}}'
+    title: Title
+    added: Date added
+    released: Release date
+    rating: Rating
+    played: Last played
+    runtime: Runtime
+  signin:
+    _: Sign in
+    again: Get a new code
+    expired: The code expired
+    failed: 'Couldn''t reach Jellyfin to sign in'
+    disabled: Quick Connect is turned off on your Jellyfin server. Turn it on in the dashboard under General.
+    go: In the Jellyfin app on your phone, open
+    where: Settings → Quick Connect
+    enter: and enter
+    hint: Sign in with Quick Connect from another Jellyfin app to watch your libraries here
+    noserver: 'Enter the address of your Jellyfin server to start, for example 192.168.1.10:8096'
+    settings: Server settings
+    title: Sign in to Jellyfin
+    waiting: Waiting for approval…
+  status:
+    _: Status
+    connecting: Connecting…
+    ready: Connected
+    refused: Signed out by Jellyfin
+    signedout: Not signed in
+    signing: Signing in…
+    unreachable: 'Can''t reach the server'
+    noserver: No server set
+  cantplay: This can't be played here
+  empty: Nothing here yet
+  episode: S{{.S}} E{{.E}}
+  episodes: '{{.N}} episodes'
+  fromstart: Play from start
+  home: Home
+  hours: '{{.N}} hr'
+  hours_minutes: '{{.H}} hr {{.M}} min'
+  categories: Categories
+  library: Library
+  mark_unwatched: Mark unwatched
+  mark_watched: Mark watched
+  minutes: '{{.N}} min'
+  nothing: Nothing found
+  recommended: Recommended
+  see_all: See all
+  shuffle: Shuffle
+  subtitles: 'Subtitles: {{.Name}}'
+  titles: '{{.N}} titles'
+  unwatched_only: Unwatched
+  play: Play
+  resume: Resume from {{.Time}}
+  signout: Sign out
+  unwatched: '{{.N}} unwatched'
+  group:
+    jellyfin: Jellyfin
+  setting:
+    server:
+      _: Jellyfin server
+      help: Address of the Jellyfin server the Jellyfin app plays from; http is assumed when no scheme is given
 keyboard:
   code_expired: Code expired
   compact: Compact

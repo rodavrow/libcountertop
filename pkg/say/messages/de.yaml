@@ -1105,6 +1105,9 @@ features:
   dial:
     _: YouTube-Casting
     hint: YouTube, YouTube Music und YouTube TV ohne Google Cast
+  jellyfin:
+    _: Jellyfin
+    hint: Server und Anmeldung
   mealie:
     _: Mealie
     hint: Rezepte und Kochmodus
@@ -1601,6 +1604,86 @@ ink:
   red: Rot
   theme: Design
   violet: Violett
+jellyfin:
+  app: Jellyfin
+  asking: Anmeldecode wird geholt…
+  connecting: Verbindung zu Jellyfin…
+  refused: Jellyfin hat dieses Gerät abgemeldet
+  unreachable: Dein Jellyfin-Server ist nicht erreichbar
+  user: Angemeldet als
+  row:
+    resume: Weiterschauen
+    nextup: Als Nächstes
+    latest: Neu hinzugefügt
+    latest_in: 'Neu in {{.Name}}'
+  search:
+    _: Suche
+    hint: Filme, Serien und Musik suchen
+    movies: Filme
+    shows: Serien
+    episodes: Folgen
+    music: Musik
+  sort:
+    _: 'Sortierung: {{.Name}}'
+    title: Titel
+    added: Hinzugefügt
+    released: Erscheinungsdatum
+    rating: Bewertung
+    played: Zuletzt gesehen
+    runtime: Laufzeit
+  signin:
+    _: Anmelden
+    again: Neuen Code holen
+    expired: Der Code ist abgelaufen
+    failed: Jellyfin für die Anmeldung nicht erreichbar
+    disabled: Quick Connect ist auf deinem Jellyfin-Server aus. Schalte es im Dashboard unter Allgemein ein.
+    go: Öffne in der Jellyfin-App auf dem Handy
+    where: Einstellungen → Quick Connect
+    enter: und gib ein
+    hint: Melde dich per Quick Connect aus einer anderen Jellyfin-App an, um deine Mediatheken hier zu sehen
+    noserver: 'Gib zum Start die Adresse deines Jellyfin-Servers ein, zum Beispiel 192.168.1.10:8096'
+    settings: Servereinstellungen
+    title: Bei Jellyfin anmelden
+    waiting: Warte auf Bestätigung…
+  status:
+    _: Status
+    connecting: Verbinde…
+    ready: Verbunden
+    refused: Von Jellyfin abgemeldet
+    signedout: Nicht angemeldet
+    signing: Anmeldung…
+    unreachable: Server nicht erreichbar
+    noserver: Kein Server eingestellt
+  cantplay: Das kann hier nicht abgespielt werden
+  empty: Hier ist noch nichts
+  episode: S{{.S}} E{{.E}}
+  episodes: '{{.N}} Folgen'
+  fromstart: Von vorn abspielen
+  home: Start
+  hours: '{{.N}} Std.'
+  hours_minutes: '{{.H}} Std. {{.M}} Min.'
+  categories: Kategorien
+  library: Mediathek
+  mark_unwatched: Als ungesehen markieren
+  mark_watched: Als gesehen markieren
+  minutes: '{{.N}} Min.'
+  nothing: Nichts gefunden
+  recommended: Empfohlen
+  see_all: Alle anzeigen
+  shuffle: Zufällig
+  subtitles: 'Untertitel: {{.Name}}'
+  titles: '{{.N}} Titel'
+  unwatched_only: Ungesehen
+  play: Abspielen
+  resume: Fortsetzen ab {{.Time}}
+  signout: Abmelden
+  unwatched: '{{.N}} ungesehen'
+  group:
+    jellyfin: Jellyfin
+  setting:
+    server:
+      _: Jellyfin-Server
+      help: Adresse des Jellyfin-Servers, von dem die Jellyfin-App abspielt; ohne Schema wird http angenommen
 keyboard:
   code_expired: Code abgelaufen
   compact: Kompakt

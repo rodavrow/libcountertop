@@ -21,6 +21,8 @@ type App struct {
 	ID   string
 	Name func() string
 	Icon string
+	// SVG, when set, is drawn in place of the Icon glyph, tinted like the glyphs.
+	SVG  string
 	Open func()
 }
 
@@ -157,6 +159,7 @@ func (a *Apps) Dock() []drawer.Entry {
 			Name:  app.Label,
 			Order: drawer.OrderFavorites + len(out),
 			Icon:  app.Icon,
+			SVG:   app.SVG,
 			Open:  app.Open,
 		})
 	}

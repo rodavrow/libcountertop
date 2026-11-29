@@ -1105,6 +1105,9 @@ features:
   dial:
     _: YouTube-casten
     hint: YouTube, YouTube Music en YouTube TV zonder Google Cast
+  jellyfin:
+    _: Jellyfin
+    hint: Server en aanmelding
   mealie:
     _: Mealie
     hint: Recepten en kookmodus
@@ -1601,6 +1604,86 @@ ink:
   red: Rood
   theme: Thema
   violet: Violet
+jellyfin:
+  app: Jellyfin
+  asking: Aanmeldcode ophalen…
+  connecting: Verbinden met Jellyfin…
+  refused: Jellyfin heeft dit apparaat afgemeld
+  unreachable: Je Jellyfin-server is niet bereikbaar
+  user: Aangemeld als
+  row:
+    resume: Verder kijken
+    nextup: Volgende
+    latest: Recent toegevoegd
+    latest_in: 'Recent toegevoegd in {{.Name}}'
+  search:
+    _: Zoeken
+    hint: Zoek films, series en muziek
+    movies: Films
+    shows: Series
+    episodes: Afleveringen
+    music: Muziek
+  sort:
+    _: 'Sorteren: {{.Name}}'
+    title: Titel
+    added: Datum toegevoegd
+    released: Releasedatum
+    rating: Waardering
+    played: Laatst bekeken
+    runtime: Speelduur
+  signin:
+    _: Aanmelden
+    again: Nieuwe code
+    expired: De code is verlopen
+    failed: Jellyfin niet bereikbaar om aan te melden
+    disabled: Quick Connect staat uit op je Jellyfin-server. Zet het aan in het dashboard onder Algemeen.
+    go: Open in de Jellyfin-app op je telefoon
+    where: Instellingen → Quick Connect
+    enter: en voer in
+    hint: Meld je aan met Quick Connect vanuit een andere Jellyfin-app om hier je bibliotheken te bekijken
+    noserver: 'Voer om te beginnen het adres van je Jellyfin-server in, bijvoorbeeld 192.168.1.10:8096'
+    settings: Serverinstellingen
+    title: Aanmelden bij Jellyfin
+    waiting: Wachten op goedkeuring…
+  status:
+    _: Status
+    connecting: Verbinden…
+    ready: Verbonden
+    refused: Afgemeld door Jellyfin
+    signedout: Niet aangemeld
+    signing: Aanmelden…
+    unreachable: Server niet bereikbaar
+    noserver: Geen server ingesteld
+  cantplay: Dit kan hier niet worden afgespeeld
+  empty: Hier is nog niets
+  episode: S{{.S}} A{{.E}}
+  episodes: '{{.N}} afleveringen'
+  fromstart: Vanaf het begin afspelen
+  home: Start
+  hours: '{{.N}} u'
+  hours_minutes: '{{.H}} u {{.M}} min'
+  categories: Categorieën
+  library: Bibliotheek
+  mark_unwatched: Markeren als niet gezien
+  mark_watched: Markeren als gezien
+  minutes: '{{.N}} min'
+  nothing: Niets gevonden
+  recommended: Aanbevolen
+  see_all: Alles tonen
+  shuffle: Willekeurig
+  subtitles: 'Ondertitels: {{.Name}}'
+  titles: '{{.N}} titels'
+  unwatched_only: Niet gezien
+  play: Afspelen
+  resume: Hervatten vanaf {{.Time}}
+  signout: Afmelden
+  unwatched: '{{.N}} niet gezien'
+  group:
+    jellyfin: Jellyfin
+  setting:
+    server:
+      _: Jellyfin-server
+      help: Adres van de Jellyfin-server waarvan de Jellyfin-app afspeelt; zonder schema wordt http aangenomen
 keyboard:
   code_expired: Code verlopen
   compact: Compact

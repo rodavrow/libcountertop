@@ -104,7 +104,9 @@ func (a *App) rail(w *gogui.Window, covering *Screen) gogui.View {
 	var entries []widgets.RailEntry
 	for _, e := range a.o.Drawer.Entries() {
 		glyph := icons.Glyph(icons.Named(e.Icon))
-		entries = append(entries, widgets.RailEntry{Label: e.Label(), Glyph: glyph, Open: e.Open})
+		entries = append(entries, widgets.RailEntry{
+			Label: e.Label(), Glyph: glyph, SVG: e.SVG, Open: e.Open,
+		})
 	}
 	_, pinned := a.o.Shell.Dock()
 	var close func()

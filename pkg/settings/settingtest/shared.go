@@ -194,6 +194,7 @@ var Shared = Coverage{
 		"TV.Default":                "tv.default",
 		"Mealie.Server":             "mealie.server",
 		"Mealie.Token":              "mealie.token",
+		"Jellyfin.Server":           "jellyfin.server",
 		"Voice.Commands":            "voice.commands",
 		"Voice.Actions":             "voice.actions",
 		"Voice.Label":               "voice.label",
@@ -286,5 +287,9 @@ var Shared = Coverage{
 		"Plex.LastServer.Address":  "the address the Plex app last reached its server on",
 		"Plex.LastServer.Token":    "the server token the Plex app last used",
 		"Plex.LastServer.Local":    "whether the Plex app last reached its server on the local network",
+		"Jellyfin.Device":          "the Jellyfin app's device id, made at the first sign-in",
+		"Jellyfin.Token":           "the Jellyfin access token, from Quick Connect on the Jellyfin app",
+		"Jellyfin.User":            "the Jellyfin user the access token belongs to",
+		"Jellyfin.Name":            "the Jellyfin user's name, shown in the Jellyfin settings",
 	},
 }

@@ -23,6 +23,7 @@ type Entry struct {
 	Order int
 
 	Icon string
+	SVG  string
 
 	Open func()
 }

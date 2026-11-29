@@ -1105,6 +1105,9 @@ features:
   dial:
     _: Truyền YouTube
     hint: YouTube, YouTube Music và YouTube TV không cần Google Cast
+  jellyfin:
+    _: Jellyfin
+    hint: Máy chủ và đăng nhập
   mealie:
     _: Mealie
     hint: Công thức và chế độ nấu ăn
@@ -1601,6 +1604,86 @@ ink:
   red: Đỏ
   theme: Giao diện
   violet: Tím
+jellyfin:
+  app: Jellyfin
+  asking: Đang lấy mã đăng nhập…
+  connecting: Đang kết nối với Jellyfin…
+  refused: Jellyfin đã đăng xuất thiết bị này
+  unreachable: Không kết nối được máy chủ Jellyfin
+  user: Đăng nhập với tên
+  row:
+    resume: Xem tiếp
+    nextup: Tập tiếp theo
+    latest: Mới thêm
+    latest_in: 'Mới thêm trong {{.Name}}'
+  search:
+    _: Tìm kiếm
+    hint: Tìm phim, chương trình và nhạc
+    movies: Phim
+    shows: Chương trình
+    episodes: Tập
+    music: Nhạc
+  sort:
+    _: 'Sắp xếp: {{.Name}}'
+    title: Tên
+    added: Ngày thêm
+    released: Ngày phát hành
+    rating: Đánh giá
+    played: Xem gần đây
+    runtime: Thời lượng
+  signin:
+    _: Đăng nhập
+    again: Lấy mã mới
+    expired: Mã đã hết hạn
+    failed: Không kết nối được Jellyfin để đăng nhập
+    disabled: Quick Connect đang tắt trên máy chủ Jellyfin. Hãy bật trong bảng điều khiển, mục Chung.
+    go: Trong ứng dụng Jellyfin trên điện thoại, mở
+    where: Cài đặt → Quick Connect
+    enter: và nhập
+    hint: Đăng nhập bằng Quick Connect từ một ứng dụng Jellyfin khác để xem thư viện tại đây
+    noserver: 'Nhập địa chỉ máy chủ Jellyfin để bắt đầu, ví dụ 192.168.1.10:8096'
+    settings: Cài đặt máy chủ
+    title: Đăng nhập Jellyfin
+    waiting: Đang chờ xác nhận…
+  status:
+    _: Trạng thái
+    connecting: Đang kết nối…
+    ready: Đã kết nối
+    refused: Bị Jellyfin đăng xuất
+    signedout: Chưa đăng nhập
+    signing: Đang đăng nhập…
+    unreachable: Không kết nối được máy chủ
+    noserver: Chưa đặt máy chủ
+  cantplay: Không thể phát nội dung này ở đây
+  empty: Chưa có gì ở đây
+  episode: S{{.S}} E{{.E}}
+  episodes: '{{.N}} tập'
+  fromstart: Phát từ đầu
+  home: Trang chủ
+  hours: '{{.N}} giờ'
+  hours_minutes: '{{.H}} giờ {{.M}} phút'
+  categories: Thể loại
+  library: Thư viện
+  mark_unwatched: Đánh dấu chưa xem
+  mark_watched: Đánh dấu đã xem
+  minutes: '{{.N}} phút'
+  nothing: Không tìm thấy gì
+  recommended: Đề xuất
+  see_all: Xem tất cả
+  shuffle: Ngẫu nhiên
+  subtitles: 'Phụ đề: {{.Name}}'
+  titles: '{{.N}} tựa'
+  unwatched_only: Chưa xem
+  play: Phát
+  resume: Tiếp tục từ {{.Time}}
+  signout: Đăng xuất
+  unwatched: '{{.N}} chưa xem'
+  group:
+    jellyfin: Jellyfin
+  setting:
+    server:
+      _: Máy chủ Jellyfin
+      help: Địa chỉ máy chủ Jellyfin mà ứng dụng Jellyfin phát từ đó; nếu không có giao thức sẽ dùng http
 keyboard:
   code_expired: Mã đã hết hạn
   compact: Gọn
