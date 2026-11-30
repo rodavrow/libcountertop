@@ -1126,6 +1126,9 @@ features:
   speaker:
     _: Bluetooth-Lautsprecher
     hint: Von einem Telefon über Bluetooth abspielen
+  streamhub:
+    _: Sat-TV
+    hint: Server und Anmeldung
   webapp:
     _: Web-App
     hint: Adresse, Name und Zoom
@@ -2498,6 +2501,39 @@ stream:
   main: Haupt
   media: Medien
   voice: Sprache
+streamhub:
+  app: "Sat-TV"
+  group:
+    streamhub: "Sat-TV"
+  setting:
+    server:
+      _: "Sat-TV-Server"
+      help: "Adresse des E2StreamHub-Servers; ohne Schema wird http angenommen"
+    username:
+      _: "Sat-TV-Benutzername"
+      help: "Anmeldename für E2StreamHub"
+    password:
+      _: "Sat-TV-Passwort"
+      help: "Passwort für E2StreamHub"
+  status:
+    _: "Status"
+    noserver: "Lege den Server in den Einstellungen fest"
+    signedout: "Lege Benutzername und Passwort in den Einstellungen fest"
+    connecting: "Verbindung wird hergestellt…"
+    ready: "Verbunden"
+    refused: "Die Anmeldung wurde abgelehnt"
+    unreachable: "Der Server ist nicht erreichbar"
+  channels: "Sender"
+  guide: "Programm"
+  bouquets: "Bouquets"
+  filter: "Bouquets filtern"
+  empty: "Keine Sender in diesem Bouquet"
+  nothing: "Keine Programminformationen"
+  next: "Danach"
+  starting: "Startet…"
+  busy: "Der Receiver ist belegt oder der Sender ist nicht verfügbar"
+  receiver: "Der Receiver ist nicht erreichbar"
+  watch: "Ansehen"
 style:
   eink: E-Ink
   glass: Glas
