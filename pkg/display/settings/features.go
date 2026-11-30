@@ -20,16 +20,17 @@ func FeaturesPage(read func() []Feature, push func(shell.View)) *shell.Page {
 	return &shell.Page{Title: say.T("features.title"), Build: func() ([]menu.Row, []func(int)) {
 		all := slices.Clone(read())
 		order := map[string]int{
-			"features.sendspin": 1,
-			"features.cast":     2,
-			"features.airplay":  3,
-			"call.settings":     4,
-			"features.proxy":    5,
-			"features.speaker":  6,
-			"features.rtsp":     7,
-			"features.mealie":   8,
-			"features.plex":     9,
-			"features.jellyfin": 10,
+			"features.sendspin":  1,
+			"features.cast":      2,
+			"features.airplay":   3,
+			"call.settings":      4,
+			"features.proxy":     5,
+			"features.speaker":   6,
+			"features.rtsp":      7,
+			"features.mealie":    8,
+			"features.plex":      9,
+			"features.jellyfin":  10,
+			"features.streamhub": 11,
 		}
 		slices.SortStableFunc(all, func(a, b Feature) int {
 			return cmp.Or(cmp.Compare(order[a.Key], order[b.Key]), cmp.Compare(a.Key, b.Key))

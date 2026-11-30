@@ -1128,6 +1128,9 @@ features:
   speaker:
     _: Bluetooth speaker
     hint: Play from a phone over Bluetooth
+  streamhub:
+    _: Satellite TV
+    hint: Server and sign-in
   title: Connected services
   twitch:
     _: Twitch
@@ -2500,6 +2503,43 @@ stream:
   main: Main
   media: Media
   voice: Voice
+streamhub:
+  app: "Satellite TV"
+  group:
+    streamhub: "Satellite TV"
+  setting:
+    server:
+      _: "Satellite TV server"
+      help: "Address of the E2StreamHub server; http is assumed when no scheme is given"
+    username:
+      _: "Satellite TV username"
+      help: "E2StreamHub login name"
+    password:
+      _: "Satellite TV password"
+      help: "E2StreamHub login password"
+  status:
+    _: "Status"
+    noserver: "Set the server in Settings"
+    signedout: "Set the username and password in Settings"
+    connecting: "Connecting…"
+    ready: "Connected"
+    refused: "The sign-in was refused"
+    unreachable: "Can't reach the server"
+  channels: "Channels"
+  guide: "Guide"
+  bouquets: "Bouquets"
+  filter: "Filter bouquets"
+  empty: "No channels in this bouquet"
+  nothing: "No programme information"
+  now: "Now"
+  next: "Next"
+  starting: "Starting…"
+  busy: "The receiver is busy or the channel is unavailable"
+  receiver: "The receiver can't be reached"
+  watch: "Watch"
+  earlier: "Earlier"
+  later: "Later"
+  list: "Channels"
 style:
   eink: E-ink
   glass: Glass

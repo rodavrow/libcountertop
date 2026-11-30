@@ -1122,6 +1122,9 @@ features:
   speaker:
     _: Loa Bluetooth
     hint: Phát từ điện thoại qua Bluetooth
+  streamhub:
+    _: TV vệ tinh
+    hint: Máy chủ và đăng nhập
   title: Dịch vụ kết nối
   twitch:
     _: Twitch
@@ -2487,6 +2490,43 @@ stream:
   main: Chính
   media: Media
   voice: Giọng nói
+streamhub:
+  app: "TV vệ tinh"
+  group:
+    streamhub: "TV vệ tinh"
+  setting:
+    server:
+      _: "Máy chủ TV vệ tinh"
+      help: "Địa chỉ máy chủ E2StreamHub; nếu không có giao thức thì dùng http"
+    username:
+      _: "Tên đăng nhập TV vệ tinh"
+      help: "Tên đăng nhập E2StreamHub"
+    password:
+      _: "Mật khẩu TV vệ tinh"
+      help: "Mật khẩu E2StreamHub"
+  status:
+    _: "Trạng thái"
+    noserver: "Đặt máy chủ trong Cài đặt"
+    signedout: "Đặt tên đăng nhập và mật khẩu trong Cài đặt"
+    connecting: "Đang kết nối…"
+    ready: "Đã kết nối"
+    refused: "Đăng nhập bị từ chối"
+    unreachable: "Không kết nối được máy chủ"
+  channels: "Kênh"
+  guide: "Lịch phát sóng"
+  bouquets: "Nhóm kênh"
+  filter: "Lọc nhóm kênh"
+  empty: "Không có kênh nào trong nhóm này"
+  nothing: "Không có thông tin chương trình"
+  now: "Đang phát"
+  next: "Tiếp theo"
+  starting: "Đang bắt đầu…"
+  busy: "Đầu thu đang bận hoặc kênh không khả dụng"
+  receiver: "Không kết nối được đầu thu"
+  watch: "Xem"
+  earlier: "Trước"
+  later: "Sau"
+  list: "Kênh"
 style:
   eink: E-ink
   glass: Kính

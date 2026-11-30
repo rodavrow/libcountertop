@@ -27,6 +27,7 @@ const (
 	AppJellyfin   = "jellyfin"
 	AppTwitch     = "twitch"
 	AppRecipes    = "recipes"
+	AppStreamHub  = "streamhub"
 	AppThermostat = "thermostat"
 	AppTimers     = "timers"
 	AppTV         = "tv"

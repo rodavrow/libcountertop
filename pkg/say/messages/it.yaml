@@ -1122,6 +1122,9 @@ features:
   speaker:
     _: Altoparlante Bluetooth
     hint: Riproduci da un telefono via Bluetooth
+  streamhub:
+    _: TV satellitare
+    hint: Server e accesso
   title: Servizi connessi
   twitch:
     _: Twitch
@@ -2487,6 +2490,43 @@ stream:
   main: Principale
   media: Media
   voice: Voce
+streamhub:
+  app: "TV satellitare"
+  group:
+    streamhub: "TV satellitare"
+  setting:
+    server:
+      _: "Server TV satellitare"
+      help: "Indirizzo del server E2StreamHub; senza schema si presume http"
+    username:
+      _: "Nome utente TV satellitare"
+      help: "Nome utente di E2StreamHub"
+    password:
+      _: "Password TV satellitare"
+      help: "Password di E2StreamHub"
+  status:
+    _: "Stato"
+    noserver: "Imposta il server nelle Impostazioni"
+    signedout: "Imposta nome utente e password nelle Impostazioni"
+    connecting: "Connessione…"
+    ready: "Connesso"
+    refused: "L'accesso è stato rifiutato"
+    unreachable: "Il server non è raggiungibile"
+  channels: "Canali"
+  guide: "Guida"
+  bouquets: "Bouquet"
+  filter: "Filtra i bouquet"
+  empty: "Nessun canale in questo bouquet"
+  nothing: "Nessuna informazione sul programma"
+  now: "Ora"
+  next: "A seguire"
+  starting: "Avvio…"
+  busy: "Il ricevitore è occupato o il canale non è disponibile"
+  receiver: "Il ricevitore non è raggiungibile"
+  watch: "Guarda"
+  earlier: "Prima"
+  later: "Dopo"
+  list: "Canali"
 style:
   eink: E-ink
   glass: Vetro

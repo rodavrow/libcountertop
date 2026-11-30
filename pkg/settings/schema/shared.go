@@ -35,6 +35,7 @@ type Shared struct {
 	RTSP       RTSP       `json:"rtsp"`
 	Screen     Screen     `json:"screen"`
 	Sendspin   Sendspin   `json:"sendspin"`
+	StreamHub  StreamHub  `json:"streamhub"`
 	Thermostat Thermostat `json:"thermostat"`
 	Time       Time       `json:"time"`
 	Todo       Todo       `json:"todo"`
@@ -140,6 +141,7 @@ type Sections[C any] struct {
 	RTSP       storage.Binding[C, RTSP]
 	Screen     storage.Binding[C, Screen]
 	Sendspin   storage.Binding[C, Sendspin]
+	StreamHub  storage.Binding[C, StreamHub]
 	Thermostat storage.Binding[C, Thermostat]
 	Time       storage.Binding[C, Time]
 	Todo       storage.Binding[C, Todo]
@@ -190,6 +192,7 @@ func NewSections[C any](store func() *storage.Store[C], shared func(*C) *Shared)
 		RTSP:      bind(store, shared, func(s *Shared) *RTSP { return &s.RTSP }),
 		Screen:    bind(store, shared, func(s *Shared) *Screen { return &s.Screen }),
 		Sendspin:  bind(store, shared, func(s *Shared) *Sendspin { return &s.Sendspin }),
+		StreamHub: bind(store, shared, func(s *Shared) *StreamHub { return &s.StreamHub }),
 		Thermostat: bind(
 			store,
 			shared,

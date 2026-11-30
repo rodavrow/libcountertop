@@ -194,6 +194,9 @@ var Shared = Coverage{
 		"Mealie.Server":             "mealie.server",
 		"Mealie.Token":              "mealie.token",
 		"Jellyfin.Server":           "jellyfin.server",
+		"StreamHub.Server":          "streamhub.server",
+		"StreamHub.Username":        "streamhub.username",
+		"StreamHub.Password":        "streamhub.password",
 		"Twitch.Chat":               "twitch.chat",
 		"Twitch.AdBlock":            "twitch.adblock",
 		"Twitch.Points":             "twitch.points",
@@ -243,6 +246,9 @@ var Shared = Coverage{
 		"Wake.ArbitrationOffset":    "assistants.arbitration_offset",
 	},
 	ByHand: map[string]string{
+		"StreamHub.Bouquet": "the bouquet last opened on the Satellite TV app",
+		"StreamHub.Channel": "the channel last watched on the Satellite TV app",
+
 		"Wake.Words":  "Home Assistant's, by slot, through the satellite",
 		"Poster.Last": "the picture last shown, written by the poster itself",
 

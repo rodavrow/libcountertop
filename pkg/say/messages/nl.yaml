@@ -1122,6 +1122,9 @@ features:
   speaker:
     _: Bluetooth-luidspreker
     hint: Afspelen vanaf een telefoon via Bluetooth
+  streamhub:
+    _: Satelliet-tv
+    hint: Server en aanmelding
   title: Verbonden diensten
   twitch:
     _: Twitch
@@ -2485,6 +2488,43 @@ stream:
   main: Hoofd
   media: Media
   voice: Spraak
+streamhub:
+  app: "Satelliet-tv"
+  group:
+    streamhub: "Satelliet-tv"
+  setting:
+    server:
+      _: "Satelliet-tv-server"
+      help: "Adres van de E2StreamHub-server; zonder schema wordt http aangenomen"
+    username:
+      _: "Satelliet-tv-gebruikersnaam"
+      help: "Aanmeldnaam voor E2StreamHub"
+    password:
+      _: "Satelliet-tv-wachtwoord"
+      help: "Wachtwoord voor E2StreamHub"
+  status:
+    _: "Status"
+    noserver: "Stel de server in bij Instellingen"
+    signedout: "Stel gebruikersnaam en wachtwoord in bij Instellingen"
+    connecting: "Verbinden…"
+    ready: "Verbonden"
+    refused: "De aanmelding is geweigerd"
+    unreachable: "De server is niet bereikbaar"
+  channels: "Zenders"
+  guide: "Gids"
+  bouquets: "Boeketten"
+  filter: "Boeketten filteren"
+  empty: "Geen zenders in dit boeket"
+  nothing: "Geen programma-informatie"
+  now: "Nu"
+  next: "Straks"
+  starting: "Starten…"
+  busy: "De ontvanger is bezet of de zender is niet beschikbaar"
+  receiver: "De ontvanger is niet bereikbaar"
+  watch: "Kijken"
+  earlier: "Eerder"
+  later: "Later"
+  list: "Zenders"
 style:
   eink: E-ink
   glass: Glas
