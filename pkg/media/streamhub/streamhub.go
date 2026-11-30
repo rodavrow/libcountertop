@@ -183,7 +183,11 @@ func (c *Client) once(
 	case res.StatusCode >= 300:
 		return res.StatusCode, fmt.Errorf("streamhub: %s: HTTP %d", what, res.StatusCode)
 	}
-	if out == nil {
+	switch out := out.(type) {
+	case nil:
+		return res.StatusCode, nil
+	case *[]byte:
+		*out = raw
 		return res.StatusCode, nil
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
