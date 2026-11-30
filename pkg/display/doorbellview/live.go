@@ -95,6 +95,11 @@ func (l *session) talking() talk {
 func (l *session) start() {
 	ctx, stop := context.WithCancel(context.Background())
 	l.mu.Lock()
+	if l.ended {
+		l.mu.Unlock()
+		stop()
+		return
+	}
 	l.stop = stop
 	l.audible = l.view.rang
 	l.quality = l.v.o.Settings.Read().Doors[l.slot].Stream

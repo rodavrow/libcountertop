@@ -32,6 +32,8 @@ type Options struct {
 	Remote   Remote
 	Ready    func()
 	Finished func()
+	Played   func(shown, dropped int)
+	Rewrite  func(ctx context.Context, url string, body []byte) []byte
 }
 
 type Remote interface {

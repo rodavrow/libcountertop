@@ -31,7 +31,14 @@ type Countdown interface {
 	Clear()
 }
 
+type Listed struct {
+	ID, Name    string
+	Total, Left time.Duration
+	Paused      bool
+}
+
 type Home interface {
+	ListTimers(ctx context.Context, node string) ([]Listed, error)
 	StartTimer(ctx context.Context, node, name string, d time.Duration) (string, error)
 	PauseTimer(ctx context.Context, id string) error
 	ResumeTimer(ctx context.Context, id string) error
@@ -200,6 +207,53 @@ func (t *Timers) count(id, name string, d time.Duration, n uint64) {
 	t.mu.Unlock()
 }
 
+func (t *Timers) Recover() {
+	safe.Go("timer recover", func() {
+		ctx, cancel := context.WithTimeout(context.Background(), callFor)
+		defer cancel()
+		listed, err := t.opts.Home.ListTimers(ctx, t.opts.Node())
+		if err != nil {
+			slog.Debug("timer recover", "err", err)
+			return
+		}
+		t.recovered(listed)
+	})
+}
+
+func (t *Timers) recovered(listed []Listed) {
+	now := time.Now()
+	t.mu.Lock()
+	held := make(map[string]*timer, len(listed))
+	for i, l := range listed {
+		first := now.Add(time.Duration(i-len(listed)) * time.Millisecond)
+		if old, ok := t.held[l.ID]; ok {
+			first = old.first
+		}
+		held[l.ID] = &timer{
+			first:  first,
+			name:   l.Name,
+			total:  l.Total,
+			left:   l.Left,
+			at:     now,
+			active: !l.Paused,
+		}
+	}
+	t.held = held
+	t.mu.Unlock()
+
+	select {
+	case t.woke <- struct{}{}:
+	default:
+	}
+	t.show()
+	t.publish()
+}
+
+func (t *Timers) Start(ctx context.Context, name string, d time.Duration) error {
+	_, err := t.opts.Home.StartTimer(ctx, t.opts.Node(), name, d)
+	return err
+}
+
 func (t *Timers) Pause(id string) { t.control("pause", id, t.opts.Home.PauseTimer) }
 
 func (t *Timers) Resume(id string) { t.control("resume", id, t.opts.Home.ResumeTimer) }
@@ -330,6 +384,13 @@ func (t *Timers) finished(e esphome.TimerEvent) {
 	t.start(t.opts)
 }
 
+func (t *Timers) Ring() {
+	t.mu.Lock()
+	t.start(t.opts)
+	t.mu.Unlock()
+	t.show()
+}
+
 func (t *Timers) RingSilently() {
 	t.mu.Lock()
 	t.start(Options{})
@@ -390,8 +451,9 @@ func (t *Timers) Now() Card {
 func (t *Timers) now() Card {
 	now := time.Now()
 	card := Card{Ringing: t.stop != nil}
-	if soon := t.soonest(now); soon != nil {
-		card.Name, card.Left, card.Of = soon.name, soon.remaining(now), soon.total
+	if id, c := t.shown(now); c != nil {
+		card.ID, card.Name, card.Left, card.Of = id, c.name, c.remaining(now), c.total
+		card.Paused, card.Failed = !c.active, t.failed[id]
 		card.Showing = true
 	}
 
@@ -460,6 +522,23 @@ func (t *Timers) show() {
 		return
 	}
 	t.opts.Countdown.Clear()
+}
+
+func (t *Timers) shown(now time.Time) (string, *timer) {
+	var id string
+	var pick *timer
+	for k, c := range t.held {
+		switch {
+		case pick == nil:
+		case c.active && !pick.active:
+		case c.active && pick.active && c.remaining(now) < pick.remaining(now):
+		case !c.active && !pick.active && c.first.Before(pick.first):
+		default:
+			continue
+		}
+		id, pick = k, c
+	}
+	return id, pick
 }
 
 func (t *Timers) soonest(now time.Time) *timer {

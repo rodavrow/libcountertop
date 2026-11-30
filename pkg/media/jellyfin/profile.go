@@ -5,18 +5,11 @@ import (
 	"strings"
 )
 
-// Decoder is the biggest picture the board's hardware decoder takes.
 type Decoder struct {
 	Width, Height int
 }
 
-const (
-	decodedBits = 8
-	// maxBitrate caps transcodes: a 4K source at a higher rate makes segments the panel
-	// can not take in time.
-	maxBitrate   = 10_000_000
-	audioBitrate = 320_000
-)
+const decodedBits = 8
 
 type profileCondition struct {
 	Condition  string
@@ -57,17 +50,13 @@ type subtitleProfile struct {
 }
 
 type deviceProfile struct {
-	Name                             string
-	MaxStreamingBitrate              int
-	MaxStaticBitrate                 int
-	MusicStreamingTranscodingBitrate int
-	DirectPlayProfiles               []directPlay
-	TranscodingProfiles              []transcoding
-	CodecProfiles                    []codecProfile
-	SubtitleProfiles                 []subtitleProfile
+	Name                string
+	DirectPlayProfiles  []directPlay
+	TranscodingProfiles []transcoding
+	CodecProfiles       []codecProfile
+	SubtitleProfiles    []subtitleProfile
 }
 
-// What the panel plays without the server touching it; it matches the Plex app.
 var directPlays = []directPlay{
 	{
 		Container:  "mkv",
@@ -83,13 +72,12 @@ var directPlays = []directPlay{
 	{Container: "ogg,opus,webm", Type: "Audio", AudioCodec: "opus,vorbis"},
 }
 
-// Picture subtitles and styled text are burnt in; the player draws none itself.
 var subtitleFormats = []string{
 	"srt", "subrip", "ass", "ssa", "vtt", "webvtt", "pgs", "pgssub", "dvdsub", "dvbsub", "sub",
 	"smi", "ttml", "mov_text",
 }
 
-func (d Decoder) profile() deviceProfile {
+func (d Decoder) profile(name string) deviceProfile {
 	limits := []profileCondition{{
 		Condition: "LessThanEqual", Property: "VideoBitDepth",
 		Value: strconv.Itoa(decodedBits), IsRequired: true,
@@ -107,11 +95,8 @@ func (d Decoder) profile() deviceProfile {
 		})
 	}
 	p := deviceProfile{
-		Name:                             "EchoLocal",
-		MaxStreamingBitrate:              maxBitrate,
-		MaxStaticBitrate:                 maxBitrate,
-		MusicStreamingTranscodingBitrate: audioBitrate,
-		DirectPlayProfiles:               directPlays,
+		Name:               name,
+		DirectPlayProfiles: directPlays,
 		TranscodingProfiles: []transcoding{
 			{
 				Container: "ts", Type: "Video", VideoCodec: "h264", AudioCodec: "aac",

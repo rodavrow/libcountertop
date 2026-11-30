@@ -21,7 +21,6 @@ type App struct {
 	ID   string
 	Name func() string
 	Icon string
-	// SVG, when set, is drawn in place of the Icon glyph, tinted like the glyphs.
 	SVG  string
 	Open func()
 }

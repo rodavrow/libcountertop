@@ -31,7 +31,7 @@ type Identity struct {
 	Name    string
 }
 
-// header is the MediaBrowser authorization Jellyfin expects from every client.
+// Jellyfin expects the MediaBrowser authorization header from every client.
 func (id Identity) header(token string) string {
 	q := func(s string) string { return strings.NewReplacer(`"`, "", ",", " ").Replace(s) }
 	h := `MediaBrowser Client="` + q(id.Client) + `", Device="` + q(id.Name) +
@@ -42,7 +42,6 @@ func (id Identity) header(token string) string {
 	return h
 }
 
-// Server is one Jellyfin server reached with one identity and, once signed in, one token.
 type Server struct {
 	ID    Identity
 	HTTP  *http.Client
@@ -117,8 +116,6 @@ func status(code int, what string) error {
 	return nil
 }
 
-// address is a server URL carrying the token as a query parameter, for players that
-// cannot send headers.
 func (s Server) address(path string, q url.Values) string {
 	if q == nil {
 		q = url.Values{}

@@ -24,7 +24,7 @@ var MusicAssistant string
 //go:embed rings.svg
 var Rings string
 
-// Jellyfin is the Jellyfin logo, CC BY-SA 4.0, from github.com/jellyfin/jellyfin-ux.
+// Jellyfin is phu:jellyfin from github.com/elax46/custom-brand-icons, MIT.
 //
 //go:embed jellyfin.svg
 var Jellyfin string

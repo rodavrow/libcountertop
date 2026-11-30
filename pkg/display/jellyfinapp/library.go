@@ -97,8 +97,7 @@ func (a *App) tile(c jellyfin.Category, w, h float32) gogui.View {
 			layers = append(layers, gogui.Image(gogui.ImageCfg{Src: src, Width: w, Height: h}))
 		}
 	}
-	// Jellyfin has no tint for genres like Plex's blend colour, so darken the picture
-	// enough for the white title to read.
+	// Jellyfin has no genre tint.
 	layers = append(layers, gogui.Column(gogui.ContainerCfg{
 		Width: w, Height: h, Sizing: gogui.FixedFixed, Padding: gogui.NoPadding,
 		Color: gogui.Black.WithOpacity(0.45),

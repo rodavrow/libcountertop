@@ -36,7 +36,10 @@ func (c hlsCloser) Close() error {
 }
 
 func (t *track) openHLS(ctx context.Context) error {
-	o := hls.Options{HTTP: t.client, Resample: t.resample, At: t.at, SoundOnly: !t.screen}
+	o := hls.Options{
+		HTTP: t.client, Resample: t.resample, At: t.at, SoundOnly: !t.screen,
+		Rewrite: t.player.o.Rewrite,
+	}
 	if t.target != nil {
 		limits := t.target()
 		o.Tallest, o.Fastest = limits.Tallest, limits.Fastest
@@ -56,7 +59,7 @@ func (t *track) openHLS(ctx context.Context) error {
 	if t.screen && s.Width > 0 {
 		start := t.at
 		t.picture = playback.Picture{
-			Codec: playback.H264, Width: s.Width, Height: s.Height,
+			Codec: playback.H264, Width: s.Width, Height: s.Height, Played: t.player.o.Played,
 			Next: func(ctx context.Context) ([]byte, time.Duration, error) {
 				f, err := s.Next(ctx)
 				return f.Data, f.At + start, err

@@ -199,11 +199,6 @@ func (a *App) need(s mealie.Session, at int) []gogui.View {
 			}))
 		}
 	}
-	if d := s.Recipe.Steps[at].Duration(); d > 0 && at == s.Step {
-		views = append(views, a.chip("recipes-cook-timer", "mdi:timer-outline",
-			say.F("recipes.timer", map[string]any{"Time": duration(d)}), true,
-			func() { a.o.Kitchen.StepTimer() }))
-	}
 	return views
 }
 
@@ -221,6 +216,11 @@ func (a *App) controls(s mealie.Session) gogui.View {
 	}
 	if a.listening() {
 		row = append(row, fact("mdi:microphone-outline", say.T("recipes.listening")))
+	}
+	if d := s.Recipe.Steps[s.Step].Duration(); d > 0 {
+		row = append(row, a.chip("recipes-cook-timer", "mdi:timer-outline",
+			say.F("recipes.timer", map[string]any{"Time": duration(d)}), false,
+			func() { a.o.Kitchen.StepTimer() }))
 	}
 	row = append(row, next)
 	return gogui.Row(gogui.ContainerCfg{

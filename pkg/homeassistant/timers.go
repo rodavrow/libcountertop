@@ -7,14 +7,47 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/assistant/timer"
 )
 
 const (
+	timerList   = "echolocal.timers"
 	timerStart  = "echolocal.timer_start"
 	timerPause  = "echolocal.timer_pause"
 	timerResume = "echolocal.timer_resume"
 	timerCancel = "echolocal.timer_cancel"
 )
+
+func (h *Controller) ListTimers(ctx context.Context, node string) ([]timer.Listed, error) {
+	raw, err := h.Ask(ctx, timerList, map[string]string{"node": node}, nil, pingReply)
+	if err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Timers []struct {
+			ID     string `json:"timer_id"`
+			Name   string `json:"name"`
+			Total  int    `json:"total"`
+			Left   int    `json:"left"`
+			Paused bool   `json:"paused"`
+		} `json:"timers"`
+	}
+	if err := json.Unmarshal(raw, &answer); err != nil {
+		return nil, fmt.Errorf("homeassistant: the %s answer: %w", timerList, err)
+	}
+	out := make([]timer.Listed, len(answer.Timers))
+	for i, t := range answer.Timers {
+		out[i] = timer.Listed{
+			ID:     t.ID,
+			Name:   t.Name,
+			Total:  time.Duration(t.Total) * time.Second,
+			Left:   time.Duration(t.Left) * time.Second,
+			Paused: t.Paused,
+		}
+	}
+	return out, nil
+}
 
 func (h *Controller) StartTimer(
 	ctx context.Context,

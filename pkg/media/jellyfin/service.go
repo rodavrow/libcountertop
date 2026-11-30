@@ -112,7 +112,6 @@ func (s *Service) Entities() []esphome.Entity { return s.knobs.Entities() }
 
 func (s *Service) Restore(c schema.Jellyfin) { s.knobs.PublishFrom(c) }
 
-// save changes the server address; a different server means signing in again.
 func (s *Service) save(st Setting, v string) error {
 	before := s.o.Settings.Read().Server
 	if err := setting.Store(s.o.Settings, st, v); err != nil {
@@ -125,8 +124,6 @@ func (s *Service) save(st Setting, v string) error {
 	return nil
 }
 
-// sameServer tells two typed addresses apart only when they reach different servers, so
-// "host:8096" and "http://host:8096/" keep the sign-in.
 func sameServer(a, b string) bool {
 	x, errA := Base(a)
 	y, errB := Base(b)
@@ -186,10 +183,8 @@ func (s *Service) Problem() error {
 	return s.problem
 }
 
-// User is the signed-in Jellyfin user's name.
 func (s *Service) User() string { return s.o.Settings.Read().Name }
 
-// ServerAddress is the address typed in settings.
 func (s *Service) ServerAddress() string { return s.o.Settings.Read().Server }
 
 func (s *Service) Open() {
@@ -411,7 +406,6 @@ func (s *Service) Play(it Item, resume bool) error {
 	return s.player.Play(lib, it, from, subtitleIndex(s.subtitle(it)))
 }
 
-// subtitle is the subtitle picked for an item on this panel, or the file's default.
 func (s *Service) subtitle(it Item) string {
 	s.mu.Lock()
 	id, picked := s.subtitles[it.RatingKey]
@@ -419,7 +413,6 @@ func (s *Service) subtitle(it Item) string {
 	if picked {
 		return id
 	}
-	// Subtitles stay off until picked here: they are burnt in, which forces a transcode.
 	return ""
 }
 
@@ -600,7 +593,6 @@ func (s *Service) Item(id string) (Item, bool, error) {
 	return s.picked(items[0]), loaded, err
 }
 
-// picked marks the subtitle chosen on this panel, which Jellyfin doesn't store.
 func (s *Service) picked(it Item) Item {
 	s.mu.Lock()
 	id, ok := s.subtitles[it.RatingKey]
@@ -731,8 +723,6 @@ func (s *Service) SetWatched(it Item, watched bool) error {
 	return nil
 }
 
-// played reloads what shows progress once a title stops: the home rows, the library rows,
-// the title itself and its season.
 func (s *Service) played(it Item) {
 	s.mu.Lock()
 	if !s.home.busy {
@@ -760,7 +750,6 @@ func (s *Service) played(it Item) {
 	s.redraw()
 }
 
-// SetSubtitle remembers the subtitle for the next play; an empty ID turns them off.
 func (s *Service) SetSubtitle(it Item, sub Subtitle) error {
 	s.mu.Lock()
 	s.subtitles[it.RatingKey] = sub.ID

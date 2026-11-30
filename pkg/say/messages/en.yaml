@@ -1136,6 +1136,9 @@ features:
     _: Web app
     hint: Address, name and zoom
   title: Connected services
+  twitch:
+    _: Twitch
+    hint: Sign-in, chat, ads and points
 feedback:
   group:
     feedback: Feedback sounds
@@ -2858,6 +2861,14 @@ thermostat:
   temperature: Temperature
   waiting: Waiting for Home Assistant
 timer:
+  app: "Timers"
+  cancel: "Cancel timer"
+  name: "Name"
+  new: "New timer"
+  pause: "Pause"
+  preset: "{{.Minutes}} min"
+  resume: "Resume"
+  start: "Start"
   failed: "Not sent"
   paused: "Paused"
   up: "Time's up"
@@ -2922,6 +2933,86 @@ tv:
   watch: Watch on {{.TV}}
   watch_here: Watch here
   youtube: YouTube TV
+twitch:
+  app: Twitch
+  group:
+    twitch: Twitch
+  setting:
+    chat:
+      _: Twitch chat
+      help: Shows live chat next to the stream
+    adblock:
+      _: Twitch ad blocking
+      help: Drops the ads Twitch stitches into live streams and plays an ad-free copy meanwhile
+    points:
+      _: Twitch channel points
+      help: Earns watch-time points and claims the bonus chest while you watch
+  auto: Auto
+  player: Player
+  asking: Getting a sign-in code…
+  browse: Browse
+  following: Following
+  unreachable: 'Can''t reach Twitch'
+  viewers: '{{.N}} watching'
+  quality: Quality
+  points_claimed: '+{{.N}} channel points · {{.Total}}'
+  row:
+    followed: Live now
+    top: Top live
+  search:
+    _: Search
+    hint: Search channels
+    channels: Channels
+  chat:
+    _: Chat
+    hint: Shows live chat next to the stream
+    waiting: Waiting for chat…
+  adblock:
+    _: Block ads
+    hint: Drops the ads Twitch stitches into live streams and plays an ad-free copy meanwhile
+  points:
+    _: Claim channel points
+    hint: Earns watch-time points and claims the bonus chest while you watch
+  signin:
+    _: Sign in
+    again: Get a new code
+    expired: The code expired
+    failed: 'Couldn''t reach Twitch to sign in'
+    go: On your phone or computer, go to
+    enter: and enter
+    hint: Sign in for your followed channels and channel points; browsing works without it
+    title: Sign in to Twitch
+    waiting: Waiting for approval…
+  user: Signed in as
+  sort:
+    _: 'Sort: {{.Name}}'
+    title: Title
+    added: Date added
+    released: Release date
+    rating: Rating
+    played: Last played
+    runtime: Runtime
+  cantplay: This can't be played here
+  empty: Nothing here yet
+  episode: S{{.S}} E{{.E}}
+  fromstart: Play from start
+  home: Home
+  hours: '{{.N}} hr'
+  hours_minutes: '{{.H}} hr {{.M}} min'
+  categories: Categories
+  library: Library
+  mark_unwatched: Mark unwatched
+  mark_watched: Mark watched
+  minutes: '{{.N}} min'
+  nothing: Nothing found
+  recommended: Recommended
+  see_all: See all
+  shuffle: Shuffle
+  subtitles: 'Subtitles: {{.Name}}'
+  titles: '{{.N}} titles'
+  play: Play
+  resume: Resume from {{.Time}}
+  signout: Sign out
 uisize:
   compact: Compact
   large: Large

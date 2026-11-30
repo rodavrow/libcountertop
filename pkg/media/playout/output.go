@@ -14,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ygelfand/libcountertop/pkg/audio/analysis"
 	"github.com/ygelfand/libcountertop/pkg/audio/ducking"
 	"github.com/ygelfand/libcountertop/pkg/fetch"
 	"github.com/ygelfand/libcountertop/pkg/media/nowplaying"
@@ -44,7 +43,6 @@ type Output struct {
 	cur      *playing
 	lastSrc  playback.Source
 	lastAt   time.Duration
-	gain     float32
 	down     bool
 	sess     *playback.Session
 	note     string
@@ -106,7 +104,7 @@ func New(options Options) *Output {
 	if options.DuckDB == nil {
 		options.DuckDB = func() float64 { return ducking.DefaultDB }
 	}
-	o := &Output{options: options, q: options.Queue, gain: 1}
+	o := &Output{options: options, q: options.Queue}
 	o.standby = &standby{o: o}
 	return o
 }
@@ -534,7 +532,6 @@ func (o *Output) pump(ctx context.Context, p *playing) {
 		if n > 0 {
 			out := make([]int16, n)
 			copy(out, buf[:n])
-			analysis.Scale(out, o.level())
 			o.feed.Lock()
 			o.mu.Lock()
 			p.fed += int64(n / o.options.Channels)
@@ -588,12 +585,6 @@ func (o *Output) standing() bool {
 	return o.down || (o.cur != nil && (o.cur.paused || o.cur.waiting))
 }
 
-func (o *Output) level() float32 {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.gain
-}
-
 func (o *Output) aside() {
 	queued := o.q.Take()
 	o.mu.Lock()
@@ -637,18 +628,10 @@ func (o *Output) Duck(on bool) {
 	if on {
 		gain = ducking.Gain(o.options.DuckDB())
 	}
-	o.mu.Lock()
-	o.gain = gain
-	o.mu.Unlock()
+	o.q.Duck(gain)
 }
 
-func (o *Output) Requeue() {
-	gain := o.level()
-	if gain == 1 {
-		return
-	}
-	o.q.Adjust(func(samples []int16) { analysis.Scale(samples, gain) })
-}
+func (o *Output) Requeue() {}
 
 var (
 	logoMu sync.Mutex
@@ -876,7 +859,7 @@ func (c *card) CanSeek() bool {
 
 func (c *card) fast(s playback.Showing) bool {
 	_, ok := c.p.src.(playback.Fast)
-	return ok && s.Break == nil && s.LiveWithin == 0
+	return ok && s.Break == nil && s.LiveWithin == 0 && s.Length > 0
 }
 
 func (c *card) Speed(times int) {
@@ -965,6 +948,7 @@ type Queue interface {
 	Drain()
 	Adjust(func([]int16))
 	Speed(times int)
+	Duck(gain float32)
 }
 type Media interface {
 	Began(nowplaying.Source)

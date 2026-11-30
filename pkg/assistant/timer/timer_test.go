@@ -61,6 +61,28 @@ func TestTheSoonestRunningTimerIsTheOneShown(t *testing.T) {
 	}
 }
 
+func TestTheCardShowsARunningTimerFirstThenAPausedOne(t *testing.T) {
+	now := time.Now()
+	ts := New(Options{})
+	ts.held = map[string]*timer{
+		"pasta": {name: "pasta", left: 10 * time.Minute, at: now, active: true},
+		"eggs":  {name: "eggs", left: 2 * time.Minute, at: now},
+	}
+	if c := ts.Now(); c.ID != "pasta" || c.Paused || !c.Showing {
+		t.Errorf("card %+v, want running pasta", c)
+	}
+
+	ts.held = map[string]*timer{
+		"eggs": {name: "eggs", left: 2 * time.Minute, at: now, first: now},
+		"rice": {name: "rice", left: 5 * time.Minute, at: now, first: now.Add(time.Second)},
+	}
+	ts.failed["eggs"] = true
+	if c := ts.Now(); c.ID != "eggs" || !c.Paused || !c.Failed || !c.Showing ||
+		c.Left != 2*time.Minute {
+		t.Errorf("card %+v, want the oldest paused timer, eggs, marked failed", c)
+	}
+}
+
 func TestAPausedTimerIsNotShownEvenWhenItIsTheSoonest(t *testing.T) {
 	now := time.Now()
 	ts := New(Options{})
@@ -246,6 +268,7 @@ type house struct {
 	refuse error
 	hold   chan struct{}
 	next   atomic.Int32
+	listed []Listed
 }
 
 func newHouse() *house { return &house{heard: make(chan string, 16)} }
@@ -254,6 +277,11 @@ func (h *house) StartTimer(_ context.Context, node, name string, d time.Duration
 	id := fmt.Sprintf("ha-%d", h.next.Add(1))
 	h.heard <- fmt.Sprintf("start %s %s %s as %s", node, name, d, id)
 	return id, h.refuse
+}
+
+func (h *house) ListTimers(_ context.Context, node string) ([]Listed, error) {
+	h.heard <- "list " + node
+	return h.listed, h.refuse
 }
 
 func (h *house) PauseTimer(_ context.Context, id string) error {
@@ -333,6 +361,31 @@ func TestPauseResumeAndCancelReachHomeAssistant(t *testing.T) {
 	if want := []string{"cancel c", "pause a", "resume b"}; !slices.Equal(heard, want) {
 		t.Errorf("heard %q, want %q", heard, want)
 	}
+}
+
+func TestRecoveringTakesHomeAssistantsTimers(t *testing.T) {
+	h := newHouse()
+	h.listed = []Listed{
+		{ID: "pasta", Name: "Pasta", Total: 10 * time.Minute, Left: 4 * time.Minute},
+		{ID: "eggs", Name: "Eggs", Total: 6 * time.Minute, Left: 2 * time.Minute, Paused: true},
+	}
+	ts := homed(h)
+	ts.Event(started("gone", 300))
+
+	ts.Recover()
+	if got := h.next1(t); got != "list kitchen" {
+		t.Fatalf("heard %q", got)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		all := ts.Now().All
+		if len(all) == 2 && all[0].ID == "pasta" && all[1].ID == "eggs" && all[1].Paused &&
+			all[1].Left == 2*time.Minute {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Errorf("recovered %+v, want pasta then paused eggs and nothing else", ts.Now().All)
 }
 
 func TestAKeyNeverWaitsForHomeAssistant(t *testing.T) {

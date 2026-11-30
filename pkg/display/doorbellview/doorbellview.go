@@ -199,6 +199,12 @@ func (v *View) Watch(slot int, rang bool) {
 		old.end()
 		v.o.Shell.Remove(old.view)
 	}
+	v.mu.Lock()
+	current := v.live == l
+	v.mu.Unlock()
+	if !current {
+		return
+	}
 	v.o.Shell.Push(l.view)
 	l.start()
 }

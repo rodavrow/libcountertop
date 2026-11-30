@@ -15,7 +15,7 @@ import (
 )
 
 func (a *App) root(w *gogui.Window) gogui.View {
-	a.papering, a.homeDrawn = false, false
+	a.papering, a.homeDrawn, a.weatherDrawn = false, false, false
 	v := a.compose(w)
 	a.papered.Store(a.papering)
 	if a.o.Lovelace != nil {
@@ -262,6 +262,7 @@ func (a *App) nativeDash(w *gogui.Window, vw, vh, top, margin int, pal theme.The
 		layers = append(layers, widgets.Placed(box, face.Draw(w, box, r, ink)))
 	}
 	if r, ok := a.o.Forecast.Now(); (ok || a.weather.Alerting()) && cfg.Weather.Dashboard {
+		a.weatherDrawn = true
 		layers = append(
 			layers,
 			a.weather.Layer(w, r, cfg.Weather.WeatherLayout, vw, vh, float32(top), pal),

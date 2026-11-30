@@ -89,6 +89,49 @@ func TestTheXOnAFinishedTimerOnlyStopsTheRing(t *testing.T) {
 	}
 }
 
+func TestEveryStyleGetsKeysForTheTimerItShows(t *testing.T) {
+	var k keys
+	v := &View{Timers: &k}
+	e := cardEntry(timer.Card{ID: "pasta", Name: "Pasta"})
+	v.press(e, opPause)()
+	v.press(e, opCancel)()
+	v.press(cardEntry(timer.Card{ID: "eggs", Paused: true}), opPause)()
+	if want := []string{
+		"pause pasta",
+		"cancel pasta",
+		"resume eggs",
+	}; !slices.Equal(
+		k.asked,
+		want,
+	) {
+		t.Errorf("asked %q, want %q", k.asked, want)
+	}
+}
+
+func TestNoTimerKeysWhileRingingOrWithNoTimer(t *testing.T) {
+	v := &View{Timers: &keys{}}
+	if got := v.cardKeys(timer.Card{ID: "pasta", Ringing: true}, 64); got != nil {
+		t.Errorf("%d keys while ringing, want none", len(got))
+	}
+	if got := v.cardKeys(timer.Card{}, 64); got != nil {
+		t.Errorf("%d keys with no timer, want none", len(got))
+	}
+}
+
+func TestTheShownNameSaysPausedOrNotSent(t *testing.T) {
+	cases := map[string]timer.Card{
+		"Pasta":            {Name: "Pasta"},
+		"Pasta · Paused":   {Name: "Pasta", Paused: true},
+		"Pasta · Not sent": {Name: "Pasta", Paused: true, Failed: true},
+		"Paused":           {Paused: true},
+	}
+	for want, c := range cases {
+		if got := cardName(c); got != want {
+			t.Errorf("cardName(%+v) = %q, want %q", c, got, want)
+		}
+	}
+}
+
 func TestAFailedKeyIsWrittenInsideTheDial(t *testing.T) {
 	if got := dialNote(timer.Entry{Name: "eggs", Failed: true}); got != "Not sent" {
 		t.Errorf("failed dial note %q, want Not sent", got)
@@ -100,17 +143,72 @@ func TestAFailedKeyIsWrittenInsideTheDial(t *testing.T) {
 
 func TestSplitCoversWhileAnyTimerIsListed(t *testing.T) {
 	paused := timer.Card{All: []timer.Entry{{ID: "a", Paused: true}}}
-	if !Covers(paused, schema.TimerSplit) {
+	if !covers(paused, schema.TimerSplit) {
 		t.Error("Split does not cover with only a paused timer")
 	}
-	if Covers(timer.Card{}, schema.TimerSplit) {
+	if covers(timer.Card{}, schema.TimerSplit) {
 		t.Error("Split covers with no timers")
 	}
-	if Covers(paused, schema.TimerDial) {
-		t.Error("Dial now covers: other styles must not change")
+	if !covers(timer.Card{Showing: true}, schema.TimerDial) {
+		t.Error("Dial does not cover")
 	}
-	if !Covers(timer.Card{Showing: true}, schema.TimerFull) {
+	if covers(timer.Card{Showing: true}, schema.TimerCorner) {
+		t.Error("Corner covers")
+	}
+	if !covers(timer.Card{Showing: true}, schema.TimerFull) {
 		t.Error("Full screen stopped covering")
+	}
+}
+
+func TestAMinimizedTimerStopsCoveringUntilItRings(t *testing.T) {
+	v := &View{minimized: true}
+	running := timer.Card{Showing: true, ID: "a", All: []timer.Entry{{ID: "a"}}}
+	if v.Covers(running, schema.TimerFull, false) || v.Covers(running, schema.TimerSplit, false) {
+		t.Error("a minimized timer still covers the screen")
+	}
+	ringing := running
+	ringing.Ringing = true
+	if !v.Covers(ringing, schema.TimerFull, false) {
+		t.Error("a ringing timer does not take the screen back")
+	}
+	v.Covers(timer.Card{}, schema.TimerFull, false)
+	if v.minimized || v.expanded {
+		t.Error("the view kept its state after every timer was gone")
+	}
+}
+
+func TestATimerOverAVideoStartsMinimized(t *testing.T) {
+	v := &View{}
+	v.Covers(timer.Card{}, schema.TimerSplit, true)
+	running := timer.Card{Showing: true, ID: "a", All: []timer.Entry{{ID: "a"}}}
+	if v.Covers(running, schema.TimerSplit, true) {
+		t.Error("a new timer over a video opened Split")
+	}
+	v.minimized = false
+	if !v.Covers(running, schema.TimerSplit, true) {
+		t.Error("an expanded timer over a video does not show Split")
+	}
+}
+
+func TestBarAndBannerExpandToEveryTimer(t *testing.T) {
+	c := timer.Card{
+		Showing: true,
+		ID:      "a",
+		All:     []timer.Entry{{ID: "a"}, {ID: "b"}, {ID: "c", Done: true}},
+	}
+	v := &View{}
+	if got := v.stripCards(c); len(got) != 1 {
+		t.Errorf("collapsed: %d strips, want 1", len(got))
+	}
+	if got := moreMark(false, running(c)); got != "+1" {
+		t.Errorf("collapsed mark %q, want +1", got)
+	}
+	v.expanded = true
+	if got := v.stripCards(c); len(got) != 2 || got[0].ID != "a" || got[1].ID != "b" {
+		t.Errorf("expanded strips %+v, want a and b", got)
+	}
+	if got := moreMark(false, 1); got != "" {
+		t.Errorf("one timer gets mark %q, want none", got)
 	}
 }
 

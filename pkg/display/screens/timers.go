@@ -5,19 +5,31 @@ import (
 
 	"github.com/ygelfand/libcountertop/pkg/display/idleview"
 	"github.com/ygelfand/libcountertop/pkg/display/timerview"
+	"github.com/ygelfand/libcountertop/pkg/display/videopage"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 )
 
 func (a *App) timer(w *gogui.Window) gogui.View {
 	c := a.o.Timers.Now()
-	if !c.Showing && !timerview.Covers(c, a.o.Settings().Screen.Timer) {
+	style := a.o.Settings().Screen.Timer
+	if !c.Showing && !a.timers.Covers(c, style, a.overVideo()) {
 		return nil
 	}
-	return a.timers.Build(w, c, a.o.Settings().Screen.Timer, a.timerScene(w))
+	return a.timers.Build(w, c, style, a.timerScene(w))
 }
 
 func (a *App) timerCovers() bool {
-	return timerview.Covers(a.o.Timers.Now(), a.o.Settings().Screen.Timer)
+	video := a.overVideo()
+	return a.timers.Covers(a.o.Timers.Now(), a.o.Settings().Screen.Timer, video) && !video
+}
+
+func (a *App) overVideo() bool {
+	covering, _ := a.nav.Showing(a.o.Shell.Views())
+	if covering == nil {
+		return false
+	}
+	_, video := covering.View.(*videopage.Page)
+	return video
 }
 
 func (a *App) timerScene(w *gogui.Window) timerview.Scene {
@@ -37,7 +49,7 @@ func (a *App) timerScene(w *gogui.Window) timerview.Scene {
 
 func (a *App) weatherTopRight() bool {
 	cfg := a.o.Settings().Weather
-	at, shown := cfg.Placement, cfg.Dashboard && a.o.Offering() == ""
+	at, shown := cfg.Placement, a.weatherDrawn
 	if covering, _ := a.nav.Showing(a.o.Shell.Views()); covering != nil {
 		at, shown = schema.Placement{}, false
 		if _, idle := covering.View.(*idleview.View); idle {

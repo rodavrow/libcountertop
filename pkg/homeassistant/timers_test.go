@@ -35,6 +35,37 @@ func TestStartTimerSendsTheDeviceAndReadsTheTimerID(t *testing.T) {
 	}
 }
 
+func TestListTimersReadsTheIntegrationsReply(t *testing.T) {
+	inner, _ := json.Marshal(map[string]any{"timers": []map[string]any{
+		{"timer_id": "01A", "name": "Pasta", "total": 600, "left": 240, "paused": false},
+		{"timer_id": "01B", "name": "", "total": 120, "left": 120, "paused": true},
+	}})
+	outer, _ := json.Marshal(map[string]string{"response": string(inner)})
+	var asked, node string
+	h, f := connected(func(req *api.HomeassistantActionRequest) *api.HomeassistantActionResponse {
+		asked = req.GetService()
+		for _, kv := range req.GetData() {
+			if kv.GetKey() == "node" {
+				node = kv.GetValue()
+			}
+		}
+		return &api.HomeassistantActionResponse{Success: true, ResponseData: outer}
+	})
+	h.links[f] = &link{access: Allowed, integration: IntegrationReady, protocol: Protocol}
+
+	got, err := h.ListTimers(context.Background(), "kitchen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked != timerList || node != "kitchen" || len(got) != 2 {
+		t.Fatalf("called %s for %q, got %+v", asked, node, got)
+	}
+	if got[0].ID != "01A" || got[0].Left != 4*time.Minute || got[0].Total != 10*time.Minute ||
+		!got[1].Paused {
+		t.Errorf("read %+v", got)
+	}
+}
+
 func TestATimerKeyCallsItsAction(t *testing.T) {
 	var asked, timer string
 	h, f := connected(func(req *api.HomeassistantActionRequest) *api.HomeassistantActionResponse {

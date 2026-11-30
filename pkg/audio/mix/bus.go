@@ -25,6 +25,7 @@ type Part struct {
 type lane struct {
 	Queue
 	gain     float32
+	duck     float32
 	muted    bool
 	heard    time.Time
 	times    int
@@ -36,7 +37,7 @@ func (l *lane) level() float32 {
 	if l.muted {
 		return 0
 	}
-	return l.gain
+	return l.gain * l.duck
 }
 
 func (l *lane) next(n int) []int16 {
@@ -74,7 +75,7 @@ func (b *Bus) held(s schema.Stream) *lane {
 	}
 	l, ok := b.lanes[s]
 	if !ok {
-		l = &lane{gain: 1}
+		l = &lane{gain: 1, duck: 1}
 		b.lanes[s] = l
 	}
 	return l
@@ -114,6 +115,12 @@ func (b *Bus) SetGain(s schema.Stream, gain float32) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.held(s).gain = max(gain, 0)
+}
+
+func (b *Bus) Duck(s schema.Stream, gain float32) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.held(s).duck = max(gain, 0)
 }
 
 func (b *Bus) SetSpeed(s schema.Stream, times, channels int) {

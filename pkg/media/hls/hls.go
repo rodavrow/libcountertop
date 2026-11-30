@@ -2,6 +2,7 @@ package hls
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -20,6 +21,8 @@ import (
 	"github.com/bluenviron/gohlslib/v2/pkg/playlist"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/h264"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/mpeg4audio"
+	"github.com/bluenviron/mediacommon/v2/pkg/formats/fmp4"
+	mp4codecs "github.com/bluenviron/mediacommon/v2/pkg/formats/mp4/codecs"
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/mpegts"
 	tscodecs "github.com/bluenviron/mediacommon/v2/pkg/formats/mpegts/codecs"
 	"github.com/tphakala/go-aac/pcm"
@@ -37,6 +40,7 @@ type Options struct {
 	From      time.Time
 	At        time.Duration
 	Resample  func(from int) func(stereo []int16) []int16
+	Rewrite   func(ctx context.Context, url string, body []byte) []byte
 }
 
 type Frame struct {
@@ -79,6 +83,12 @@ type Stream struct {
 	sps    []byte
 	pps    []byte
 	keyed  bool
+}
+
+type fmp4Init struct {
+	init *fmp4.Init
+	url  string
+	trex map[int]uint32
 }
 
 const (
@@ -253,6 +263,7 @@ func (s *Stream) follow(ctx context.Context, u string, video, audio bool) error 
 	if video {
 		p.name = "video"
 	}
+	in := &fmp4Init{}
 	next := -1
 	progress := time.Now()
 	stall := stallLeast
@@ -271,6 +282,11 @@ func (s *Stream) follow(ctx context.Context, u string, video, audio bool) error 
 		}
 		p.playlist(time.Since(began))
 		u = final
+		if m.Map != nil {
+			if err := s.loadInit(ctx, u, m.Map.URI, in, video); err != nil {
+				return fmt.Errorf("hls: fmp4 init: %w", err)
+			}
+		}
 		s.mu.Lock()
 		if video {
 			s.ended = m.Endlist
@@ -328,7 +344,7 @@ func (s *Stream) follow(ctx context.Context, u string, video, audio bool) error 
 			if err != nil {
 				return err
 			}
-			got, err := s.take(ctx, su, next, false, walls[next-first], video, audio, p)
+			got, err := s.take(ctx, su, next, false, walls[next-first], video, audio, p, in)
 			if err != nil {
 				return fmt.Errorf("hls: segment %d: %w", next, err)
 			}
@@ -380,6 +396,7 @@ func (s *Stream) follow(ctx context.Context, u string, video, audio bool) error 
 			video,
 			audio,
 			p,
+			in,
 			m.TargetDuration,
 		); err != nil {
 			return err
@@ -578,6 +595,7 @@ func (s *Stream) ahead(
 	step, stall time.Duration,
 	video, audio bool,
 	p *pace,
+	in *fmp4Init,
 	target int,
 ) error {
 	mark := fmt.Sprintf("/sq/%d/", at)
@@ -588,7 +606,7 @@ func (s *Stream) ahead(
 	limit := max(int(time.Duration(max(target, 1))*3*time.Second/missWait), 8)
 	for misses < limit && time.Since(*progress) <= stall {
 		u := strings.Replace(template, mark, fmt.Sprintf("/sq/%d/", *next), 1)
-		got, err := s.take(ctx, u, *next, true, *wall, video, audio, p)
+		got, err := s.take(ctx, u, *next, true, *wall, video, audio, p, in)
 		if err != nil {
 			return fmt.Errorf("hls: segment %d: %w", *next, err)
 		}
@@ -619,6 +637,7 @@ func (s *Stream) take(
 	wall time.Time,
 	video, audio bool,
 	p *pace,
+	in *fmp4Init,
 ) (bool, error) {
 	began := time.Now()
 	data, first, err := s.get(ctx, u, segmentMost)
@@ -645,7 +664,7 @@ func (s *Stream) take(
 		"body", (took - first).Round(time.Millisecond),
 		"age", age.Round(100*time.Millisecond),
 	)
-	return true, s.segment(data, video, audio, wall)
+	return true, s.segment(data, video, audio, wall, in)
 }
 
 type statusError struct {
@@ -721,6 +740,9 @@ func (s *Stream) media(ctx context.Context, u string) (*playlist.Media, string, 
 	if err != nil {
 		return nil, "", fmt.Errorf("hls: playlist: %w", err)
 	}
+	if s.o.Rewrite != nil {
+		body = s.o.Rewrite(ctx, final, body)
+	}
 	pl, err := playlist.Unmarshal(body)
 	if err != nil {
 		return nil, "", fmt.Errorf("hls: playlist: %w", err)
@@ -775,13 +797,15 @@ func resolve(base, ref string) (string, error) {
 	return r.String(), nil
 }
 
-func (s *Stream) segment(data []byte, video, audio bool, wall time.Time) error {
+func (s *Stream) segment(data []byte, video, audio bool, wall time.Time, in *fmp4Init) error {
 	if audio {
 		s.wall = wall
 	}
 	switch {
 	case len(data) > 0 && data[0] == 0x47:
 		return s.transport(data, video, audio)
+	case in != nil && in.init != nil && fragmented(data):
+		return s.fragment(data, video, audio, in)
 	case audio:
 		if video {
 			s.measured()
@@ -799,13 +823,15 @@ func (s *Stream) transport(data []byte, video, audio bool) error {
 	}
 	r.OnDecodeError(func(err error) { slog.Debug("hls ts", "err", err) })
 	pictured := false
+	var cut *pictureCutter
 	for _, t := range r.Tracks() {
 		switch c := t.Codec.(type) {
 		case *tscodecs.H264:
 			pictured = true
 			if video {
-				r.OnDataH264(t, func(pts, _ int64, au [][]byte) error {
-					s.picture(ticks(pts), au)
+				cut = &pictureCutter{emit: func(at int64, au [][]byte) { s.picture(ticks(at), au) }}
+				r.OnDataMPEG4Video(t, func(pts int64, es []byte) error {
+					cut.take(pts, es)
 					return nil
 				})
 			}
@@ -823,13 +849,208 @@ func (s *Stream) transport(data []byte, video, audio bool) error {
 		s.measured()
 	}
 	for {
-		if err := r.Read(); err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
+		err := r.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
 			return err
 		}
 	}
+	if cut != nil {
+		cut.end()
+	}
+	return nil
+}
+
+func fragmented(data []byte) bool {
+	if len(data) < 8 {
+		return false
+	}
+	switch string(data[4:8]) {
+	case "styp", "moof", "sidx", "prft", "emsg":
+		return true
+	}
+	return false
+}
+
+func (s *Stream) loadInit(ctx context.Context, base, ref string, in *fmp4Init, video bool) error {
+	u, err := resolve(base, ref)
+	if err != nil {
+		return err
+	}
+	if u == in.url {
+		return nil
+	}
+	data, _, err := s.get(ctx, u, segmentMost)
+	if err != nil {
+		return err
+	}
+	var parsed fmp4.Init
+	if err := parsed.Unmarshal(bytes.NewReader(data)); err != nil {
+		return err
+	}
+	for _, t := range parsed.Tracks {
+		if c, ok := t.Codec.(*mp4codecs.H264); ok && video {
+			s.sps, s.pps = c.SPS, c.PPS
+			s.size()
+		}
+	}
+	in.init, in.url, in.trex = &parsed, u, trexDurations(data)
+	slog.Debug("hls fmp4 init", "tracks", len(parsed.Tracks), "default_durations", in.trex)
+	return nil
+}
+
+// trex box: size, "trex", version and flags, track ID, description index, default duration.
+func trexDurations(init []byte) map[int]uint32 {
+	out := map[int]uint32{}
+	for i := 4; i+24 <= len(init); i++ {
+		if string(init[i:i+4]) != "trex" {
+			continue
+		}
+		id := binary.BigEndian.Uint32(init[i+8:])
+		if d := binary.BigEndian.Uint32(init[i+16:]); d > 0 {
+			out[int(id)] = d
+		}
+		i += 23
+	}
+	return out
+}
+
+type fragmentSample struct {
+	decode  time.Duration
+	at      time.Duration
+	picture bool
+	config  mpeg4audio.AudioSpecificConfig
+	payload []byte
+}
+
+func (s *Stream) fragment(data []byte, video, audio bool, in *fmp4Init) error {
+	var parts fmp4.Parts
+	if err := parts.Unmarshal(data); err != nil {
+		return err
+	}
+	samples, pictured := fragmentSamples(parts, in)
+	for _, sm := range samples {
+		switch {
+		case sm.picture && video:
+			var au h264.AVCC
+			if err := au.Unmarshal(sm.payload); err == nil {
+				s.picture(sm.at, au)
+			}
+		case !sm.picture && audio:
+			if err := s.aac(sm.config, sm.at, [][]byte{sm.payload}); err != nil {
+				return err
+			}
+		}
+	}
+	if video && !pictured {
+		s.measured()
+	}
+	return nil
+}
+
+func fragmentSamples(parts fmp4.Parts, in *fmp4Init) ([]fragmentSample, bool) {
+	var out []fragmentSample
+	pictured := false
+	for _, part := range parts {
+		for _, pt := range part.Tracks {
+			var track *fmp4.InitTrack
+			for _, t := range in.init.Tracks {
+				if t.ID == pt.ID {
+					track = t
+				}
+			}
+			if track == nil || track.TimeScale == 0 {
+				continue
+			}
+			scale := time.Duration(track.TimeScale)
+			at := func(t int64) time.Duration {
+				d := time.Duration(t)
+				return d/scale*time.Second + d%scale*time.Second/scale
+			}
+			var config mpeg4audio.AudioSpecificConfig
+			picture := false
+			switch c := track.Codec.(type) {
+			case *mp4codecs.H264:
+				picture, pictured = true, true
+			case *mp4codecs.MPEG4Audio:
+				config = c.Config
+			default:
+				continue
+			}
+			dts := int64(pt.BaseTime)
+			for _, sm := range pt.Samples {
+				d := sm.Duration
+				if d == 0 {
+					d = in.trex[pt.ID]
+				}
+				show := dts
+				if picture {
+					show += int64(sm.PTSOffset)
+				}
+				out = append(out, fragmentSample{
+					decode: at(dts), at: at(show), picture: picture,
+					config: config, payload: sm.Payload,
+				})
+				dts += int64(d)
+			}
+		}
+	}
+	slices.SortStableFunc(
+		out,
+		func(a, b fragmentSample) int { return cmp.Compare(a.decode, b.decode) },
+	)
+	return out, pictured
+}
+
+// TODO: drop pictureCutter for mediacommon's own H264 reader once it carries bytes across PES.
+type pictureCutter struct {
+	pending []byte
+	at      int64
+	have    bool
+	emit    func(at int64, au [][]byte)
+}
+
+func (c *pictureCutter) take(pts int64, es []byte) {
+	joined := append(c.pending, es...)
+	i := startCode(joined, max(len(c.pending)-3, 0))
+	if i < 0 {
+		c.pending = joined
+		return
+	}
+	c.flush(joined[:i])
+	c.pending, c.at, c.have = joined[i:], pts, true
+}
+
+func (c *pictureCutter) end() { c.flush(c.pending) }
+
+func (c *pictureCutter) flush(data []byte) {
+	if c.have && len(data) > 0 {
+		var au h264.AnnexB
+		if err := au.Unmarshal(data); err == nil {
+			if len(au) > 0 && len(au[0]) > 0 &&
+				h264.NALUType(au[0][0]&0x1f) == h264.NALUTypeAccessUnitDelimiter {
+				au = au[1:]
+			}
+			if len(au) > 0 {
+				c.emit(c.at, au)
+			}
+		}
+	}
+	c.pending, c.have = nil, false
+}
+
+func startCode(b []byte, from int) int {
+	i := bytes.Index(b[from:], []byte{0, 0, 1})
+	if i < 0 {
+		return -1
+	}
+	i += from
+	if i > 0 && b[i-1] == 0 {
+		return i - 1
+	}
+	return i
 }
 
 func (s *Stream) packed(data []byte) error {

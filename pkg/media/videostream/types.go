@@ -31,6 +31,7 @@ type Stream struct {
 	Over          Overlay
 	Started       func()
 	Waiting       func(bool)
+	Played        func(shown, dropped int)
 }
 
 type Band struct {

@@ -13,7 +13,6 @@ const (
 	codeLife  = 10 * time.Minute
 )
 
-// Code is a Quick Connect code waiting for approval in another Jellyfin app.
 type Code struct {
 	Code    string
 	Secret  string
@@ -34,7 +33,6 @@ type authenticated struct {
 	}
 }
 
-// Sign-in result: the token and the user it belongs to.
 type Login struct {
 	Token string
 	User  string
@@ -82,7 +80,6 @@ func (s Server) Await(ctx context.Context, c Code) (Login, error) {
 			}
 			return Login{}, ctx.Err()
 		case err != nil && !errors.Is(err, ErrToken):
-			// The server forgets a secret once it expires; anything else is worth retrying.
 		case err != nil:
 			return Login{}, ErrExpired
 		case r.Authenticated:
@@ -108,14 +105,12 @@ func (s Server) exchange(ctx context.Context, secret string) (Login, error) {
 	return Login{Token: r.AccessToken, User: r.User.ID, Name: r.User.Name}, nil
 }
 
-// Check confirms the saved token still works and returns the user's name.
 func (s Server) Check(ctx context.Context) (string, error) {
 	var me struct{ Name string }
 	err := s.call(ctx, http.MethodGet, "/Users/Me", nil, nil, &me)
 	return me.Name, err
 }
 
-// Forget ends the session on the server, so the device drops out of the user's devices.
 func (s Server) Forget(ctx context.Context) error {
 	return s.call(ctx, http.MethodPost, "/Sessions/Logout", nil, nil, nil)
 }

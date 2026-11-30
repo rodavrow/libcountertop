@@ -81,6 +81,7 @@ type Picture struct {
 	Sparse        bool
 	Session       uint32
 	Sealed        func(context.Context) (data []byte, at time.Duration, crypt *cenc.Crypt, err error)
+	Played        func(shown, dropped int)
 }
 
 type Live interface {

@@ -15,8 +15,6 @@ type (
 	Table   = setting.Table[schema.Jellyfin]
 )
 
-// NewTable holds the one setting people type: the server address. The sign-in itself comes
-// from Quick Connect on the app.
 func NewTable() *Table {
 	return setting.NewTable("jellyfin", []setting.Group{Group}, []Setting{
 		setting.Words(

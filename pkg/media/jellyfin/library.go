@@ -24,14 +24,12 @@ const (
 		"RecursiveItemCount,ParentId"
 )
 
-// Row kinds a Hub identifier starts with; see Library.HubItems.
 const (
 	rowResume = "resume"
 	rowNextUp = "nextup"
 	rowLatest = "latest"
 )
 
-// Library is a signed-in Jellyfin user on one server.
 type Library struct {
 	Server
 	User string
@@ -138,8 +136,6 @@ func (i Item) Progress() float64 {
 	return min(float64(i.Offset)/float64(i.Duration), 1)
 }
 
-// What Jellyfin sends back.
-
 type userData struct {
 	PlaybackPositionTicks int64
 	Played                bool
@@ -218,7 +214,6 @@ func (l *Library) base(q url.Values) url.Values {
 	return q
 }
 
-// kinds maps Jellyfin item types onto the words the app uses.
 var kinds = map[string]string{
 	"Movie":       "movie",
 	"Series":      "show",
@@ -233,7 +228,6 @@ var kinds = map[string]string{
 	"Folder":      "folder",
 }
 
-// sectionKinds is what each library type lists at its top level.
 var sectionKinds = map[string]struct{ kind, items string }{
 	"movies":      {"movie", "Movie"},
 	"tvshows":     {"show", "Series"},
@@ -307,7 +301,6 @@ func (l *Library) latest(ctx context.Context, parent string, n int) ([]Item, err
 	return l.listed(ds), nil
 }
 
-// Promoted is the home screen: continue watching, next up, then the newest of every library.
 func (l *Library) Promoted(ctx context.Context) ([]Hub, error) {
 	var out []Hub
 	add := func(title, id string, items []Item, err error) error {
@@ -343,7 +336,6 @@ func (l *Library) Promoted(ctx context.Context) ([]Hub, error) {
 	return out, nil
 }
 
-// SectionHubs are the rows on top of one library.
 func (l *Library) SectionHubs(ctx context.Context, section string) ([]Hub, error) {
 	id, collection := split(section)
 	var out []Hub
@@ -462,7 +454,7 @@ func sortOf(key string) (by string, desc bool) {
 
 const randomSort = "random"
 
-// Sorts are fixed in Jellyfin; these are the ones its own clients offer.
+// Jellyfin's own clients offer these sorts.
 func (l *Library) Sorts(_ context.Context, section string) ([]Sort, error) {
 	_, collection := split(section)
 	sorts := []Sort{
@@ -483,7 +475,7 @@ func (l *Library) Sorts(_ context.Context, section string) ([]Sort, error) {
 	return sorts, nil
 }
 
-// Letters are not offered: Jellyfin has no per-letter counts.
+// Jellyfin has no per-letter counts.
 func (l *Library) Letters(context.Context, string) ([]Letter, error) { return nil, nil }
 
 func (l *Library) Categories(ctx context.Context, section string) ([]Category, error) {
@@ -510,8 +502,7 @@ func (l *Library) Categories(ctx context.Context, section string) ([]Category, e
 	return out, nil
 }
 
-// genreArt is a backdrop from the best rated title in a genre. Jellyfin's own genre
-// pictures are poster collages, which repeat posters when a genre holds few titles.
+// Jellyfin's genre images are poster collages.
 func (l *Library) genreArt(ctx context.Context, parent, types, genre string) string {
 	var r page
 	q := url.Values{
@@ -572,7 +563,6 @@ func (l *Library) SetWatched(ctx context.Context, it Item, watched bool) error {
 		url.Values{"userId": {l.User}}, nil, nil)
 }
 
-// picture is the image path a Picture call turns into a sized request.
 func picture(id, kind, tag string) string {
 	return id + "/" + kind + "/" + tag
 }

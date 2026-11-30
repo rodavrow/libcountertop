@@ -10,7 +10,10 @@ type Card struct {
 	Showing bool
 	Ringing bool
 
-	Name string
+	ID     string
+	Name   string
+	Paused bool
+	Failed bool
 
 	Left time.Duration
 	Of   time.Duration
@@ -33,7 +36,16 @@ func (c Card) key() string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%v|%s|%s", c.Ringing, c.Name, Remaining(c.Left))
+	fmt.Fprintf(
+		&b,
+		"%v|%s|%s|%v|%v|%s",
+		c.Ringing,
+		c.ID,
+		c.Name,
+		c.Paused,
+		c.Failed,
+		Remaining(c.Left),
+	)
 	for _, e := range c.All {
 		fmt.Fprintf(
 			&b,

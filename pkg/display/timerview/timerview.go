@@ -38,6 +38,9 @@ type View struct {
 	UI     *widgets.UI
 	Timers Timers
 	Again  func(w *gogui.Window, after time.Duration)
+
+	expanded  bool
+	minimized bool
 }
 
 type Scene struct {
@@ -47,14 +50,33 @@ type Scene struct {
 	ClearRight      float32
 }
 
-func Covers(c timer.Card, s schema.TimerStyle) bool {
-	if s == schema.TimerSplit {
-		return len(shownEntries(c)) > 0
+func (v *View) Covers(c timer.Card, s schema.TimerStyle, video bool) bool {
+	if !c.Showing && len(c.All) == 0 {
+		v.expanded, v.minimized = false, video
 	}
-	return c.Showing && s == schema.TimerFull
+	if v.minimized && !c.Ringing {
+		return false
+	}
+	return covers(c, s)
+}
+
+func covers(c timer.Card, s schema.TimerStyle) bool {
+	switch s {
+	case schema.TimerSplit:
+		return len(shownEntries(c)) > 0
+	case schema.TimerFull, schema.TimerDial:
+		return c.Showing
+	}
+	return false
 }
 
 func (v *View) Build(w *gogui.Window, c timer.Card, s schema.TimerStyle, scene Scene) gogui.View {
+	if c.Ringing {
+		v.minimized = false
+	}
+	if v.minimized && covers(c, s) {
+		return v.corner(w, c, scene)
+	}
 	switch s {
 	case schema.TimerBanner:
 		return v.banner(w, c)
@@ -65,6 +87,7 @@ func (v *View) Build(w *gogui.Window, c timer.Card, s schema.TimerStyle, scene S
 	case schema.TimerFace:
 		return v.face(w, c, scene.Clock)
 	case schema.TimerCorner:
+		v.minimized = false
 		return v.corner(w, c, scene)
 	case schema.TimerSplit:
 		return v.split(w, c)
@@ -73,8 +96,124 @@ func (v *View) Build(w *gogui.Window, c timer.Card, s schema.TimerStyle, scene S
 }
 
 func (v *View) bar(w *gogui.Window, c timer.Card) gogui.View {
-	t := gogui.CurrentTheme()
 	vw, vh := w.WindowSize()
+	return gogui.Column(gogui.ContainerCfg{
+		Width:   float32(vw),
+		Height:  float32(vh),
+		Sizing:  gogui.FixedFixed,
+		Padding: gogui.PaddingMedium,
+		Spacing: gogui.SpacingSmall,
+		HAlign:  gogui.HAlignCenter,
+		VAlign:  gogui.VAlignBottom,
+		Content: v.stack(w, c, v.barStrip),
+	})
+}
+
+type strip func(w *gogui.Window, c timer.Card, id string, more []gogui.View) gogui.View
+
+func (v *View) stack(w *gogui.Window, c timer.Card, draw strip) []gogui.View {
+	cards := v.stripCards(c)
+	views := make([]gogui.View, len(cards))
+	for i, card := range cards {
+		var more []gogui.View
+		if i == 0 {
+			more = v.moreKey(w, c)
+		}
+		views[i] = draw(w, card, stripID(i), more)
+	}
+	return views
+}
+
+func (v *View) stripCards(c timer.Card) []timer.Card {
+	if !v.expanded || c.Ringing {
+		return []timer.Card{c}
+	}
+	var out []timer.Card
+	for _, e := range c.All {
+		if !e.Done {
+			out = append(out, entryCard(e))
+		}
+	}
+	if len(out) == 0 {
+		return []timer.Card{c}
+	}
+	return out
+}
+
+func entryCard(e timer.Entry) timer.Card {
+	return timer.Card{
+		Showing: true,
+		ID:      e.ID,
+		Name:    e.Name,
+		Paused:  e.Paused,
+		Failed:  e.Failed,
+		Left:    e.Left,
+		Of:      e.Of,
+	}
+}
+
+func running(c timer.Card) int {
+	n := 0
+	for _, e := range c.All {
+		if !e.Done {
+			n++
+		}
+	}
+	return n
+}
+
+func moreMark(expanded bool, n int) string {
+	switch {
+	case expanded:
+		return gogui.IconArrowDown
+	case n > 1:
+		return fmt.Sprintf("+%d", n-1)
+	}
+	return ""
+}
+
+func (v *View) moreKey(w *gogui.Window, c timer.Card) []gogui.View {
+	if c.Ringing {
+		return nil
+	}
+	mark, st, width := v.moreLook(w, c)
+	if mark == "" {
+		return nil
+	}
+	side := style.Reach()
+	return []gogui.View{v.UI.Toolkit.Keyed(gogui.ContainerCfg{
+		ID:     "timer-more",
+		Width:  width,
+		Height: side,
+		Sizing: gogui.FixedFixed,
+		Radius: gogui.RadiusLarge,
+		Color:  widgets.KeyFill(v.UI.Palette()),
+	}, mark, st, style.Rest, func(e gogui.EventCtx) {
+		v.expanded = !v.expanded
+		e.Consume()
+	})}
+}
+
+func (v *View) moreLook(w *gogui.Window, c timer.Card) (string, gogui.TextStyle, float32) {
+	mark := moreMark(v.expanded, running(c))
+	st := gogui.CurrentTheme().Cfg.TextStyleDef
+	if v.expanded {
+		st = widgets.IconStyle(widgets.Color(v.UI.Palette().Text))
+	}
+	side := style.Reach()
+	return mark, st, max(widgets.KeyWidth(w, mark, st, side), side)
+}
+
+func stripID(i int) string {
+	if i == 0 {
+		return "timer"
+	}
+	return fmt.Sprintf("timer-%d", i)
+}
+
+func (v *View) barStrip(w *gogui.Window, c timer.Card, id string, more []gogui.View) gogui.View {
+	t := gogui.CurrentTheme()
+	vw, _ := w.WindowSize()
 	ink := t.Cfg.TextStyleDef.Color
 	glyph := gogui.IconClock
 	if c.Ringing {
@@ -87,8 +226,12 @@ func (v *View) bar(w *gogui.Window, c timer.Card) gogui.View {
 		gogui.Label(glyph, widgets.IconStyle(ink)),
 		gogui.Label(timer.Remaining(c.Left), big),
 	}
-	if c.Name != "" {
-		line = append(line, gogui.Label(c.Name, widgets.Secondary()))
+	if name := cardName(c); name != "" {
+		line = append(line, gogui.Label(name, widgets.Secondary()))
+	}
+	keys := append(more, v.cardKeys(c, style.Reach())...)
+	if len(keys) > 0 {
+		line = append(append(line, filler()), keys...)
 	}
 	content := []gogui.View{
 		gogui.Row(
@@ -110,10 +253,10 @@ func (v *View) bar(w *gogui.Window, c timer.Card) gogui.View {
 		)
 	}
 
-	card := v.UI.Presses.Pressable(
+	return v.UI.Presses.Pressable(
 		gogui.Column,
 		v.UI.Toolkit.Panel(gogui.ContainerCfg{
-			ID:      "timer",
+			ID:      id,
 			Width:   float32(vw) * 0.84,
 			Sizing:  gogui.FixedFit,
 			Padding: gogui.PaddingMedium,
@@ -122,20 +265,26 @@ func (v *View) bar(w *gogui.Window, c timer.Card) gogui.View {
 		}),
 		v.tap(c),
 	)
+}
+
+func (v *View) banner(w *gogui.Window, c timer.Card) gogui.View {
+	vw, vh := w.WindowSize()
+	margin := style.Reach() * 0.5
 	return gogui.Column(gogui.ContainerCfg{
 		Width:   float32(vw),
 		Height:  float32(vh),
 		Sizing:  gogui.FixedFixed,
-		Padding: gogui.PaddingMedium,
+		Padding: gogui.NewPadding(margin, margin, margin, margin),
+		Spacing: gogui.SpacingSmall,
 		HAlign:  gogui.HAlignCenter,
-		VAlign:  gogui.VAlignBottom,
-		Content: []gogui.View{card},
+		VAlign:  gogui.VAlignTop,
+		Content: v.stack(w, c, v.bannerStrip),
 	})
 }
 
-func (v *View) banner(w *gogui.Window, c timer.Card) gogui.View {
+func (v *View) bannerStrip(w *gogui.Window, c timer.Card, id string, more []gogui.View) gogui.View {
 	t := gogui.CurrentTheme()
-	vw, vh := w.WindowSize()
+	vw, _ := w.WindowSize()
 	pal := v.UI.Palette()
 	tint := widgets.Color(v.tint(w, c, pal.Background))
 	margin := style.Reach() * 0.5
@@ -163,6 +312,7 @@ func (v *View) banner(w *gogui.Window, c timer.Card) gogui.View {
 	if c.Ringing {
 		line = append(line, v.stopKey(w, t.Cfg.TextStyleDef, style.Reach(), 0, c))
 	}
+	line = append(append(line, more...), v.cardKeys(c, style.Reach())...)
 	content := []gogui.View{gogui.Row(gogui.ContainerCfg{
 		Sizing:  gogui.FillFit,
 		VAlign:  gogui.VAlignMiddle,
@@ -178,32 +328,55 @@ func (v *View) banner(w *gogui.Window, c timer.Card) gogui.View {
 			ColorBar: widgets.Color(pal.Accent),
 		}))
 	}
-	banner := v.UI.Presses.Pressable(
+	return v.pressable(
 		gogui.Column,
-		widgets.Blocking(v.UI.Toolkit.Panel(gogui.ContainerCfg{
-			ID:      "timer",
+		v.UI.Toolkit.Panel(gogui.ContainerCfg{
+			ID:      id,
 			Width:   float32(vw) - 2*margin,
 			Sizing:  gogui.FixedFit,
 			Padding: gogui.PaddingMedium,
 			Spacing: gogui.SpacingSmall,
 			Clip:    true,
 			Content: content,
-		})),
+		}),
 		v.tap(c),
 	)
-	return gogui.Column(gogui.ContainerCfg{
-		Width:   float32(vw),
-		Height:  float32(vh),
-		Sizing:  gogui.FixedFixed,
-		Padding: gogui.NewPadding(margin, margin, margin, margin),
-		HAlign:  gogui.HAlignCenter,
-		VAlign:  gogui.VAlignTop,
-		Content: []gogui.View{banner},
-	})
+}
+
+func (v *View) pressable(
+	layout func(gogui.ContainerCfg) gogui.View,
+	cfg gogui.ContainerCfg,
+	do func(gogui.EventCtx),
+) gogui.View {
+	return gogui.Column(widgets.Blocking(gogui.ContainerCfg{
+		Sizing:  gogui.FitFit,
+		Padding: gogui.NoPadding,
+		Content: []gogui.View{v.UI.Presses.Pressable(layout, cfg, do)},
+	}))
 }
 
 func (v *View) dialStyle(w *gogui.Window, c timer.Card) gogui.View {
 	vw, vh := w.WindowSize()
+	side := float32(min(vw, vh)) * dialShare
+	middle := v.dial(w, c, side)
+	if keys := v.cardKeys(c, max(side*0.18, style.Reach())); keys != nil {
+		middle = gogui.Column(gogui.ContainerCfg{
+			Sizing:  gogui.FitFit,
+			HAlign:  gogui.HAlignCenter,
+			Padding: gogui.NoPadding,
+			Spacing: gogui.SpacingLarge,
+			Content: []gogui.View{
+				gogui.Row(gogui.ContainerCfg{
+					Sizing:  gogui.FitFit,
+					VAlign:  gogui.VAlignMiddle,
+					Padding: gogui.NoPadding,
+					Spacing: gogui.SpacingLarge,
+					Content: []gogui.View{keys[0], middle, keys[1]},
+				}),
+				v.minimizeKey(style.Reach()),
+			},
+		})
+	}
 	scrim := gogui.ContainerCfg{
 		Width:   float32(vw),
 		Height:  float32(vh),
@@ -212,7 +385,7 @@ func (v *View) dialStyle(w *gogui.Window, c timer.Card) gogui.View {
 		Color:   gogui.Black.WithOpacity(0.5),
 		HAlign:  gogui.HAlignCenter,
 		VAlign:  gogui.VAlignMiddle,
-		Content: []gogui.View{v.dial(w, c, float32(min(vw, vh))*dialShare)},
+		Content: []gogui.View{middle},
 	}
 	if c.Ringing {
 		scrim = widgets.Blocking(scrim)
@@ -297,7 +470,7 @@ func (v *View) dialAs(w *gogui.Window, c timer.Card, side float32, id, note stri
 		Content: []gogui.View{ring},
 	})
 	disc.Radius = gogui.RadiusPx(side / 2)
-	return v.UI.Presses.Pressable(gogui.Column, widgets.Blocking(disc), v.tap(c))
+	return v.pressable(gogui.Column, disc, v.tap(c))
 }
 
 func (v *View) full(w *gogui.Window, c timer.Card) gogui.View {
@@ -350,6 +523,15 @@ func (v *View) full(w *gogui.Window, c timer.Card) gogui.View {
 			Content: []gogui.View{key},
 		}))
 	}
+	if keys := v.cardKeys(c, style.Reach()*1.6); keys != nil {
+		content = append(content, gogui.Row(gogui.ContainerCfg{
+			Sizing:  gogui.FillFit,
+			HAlign:  gogui.HAlignCenter,
+			Padding: gogui.NoPadding,
+			Spacing: gogui.SpacingLarge,
+			Content: append(keys, v.minimizeKey(style.Reach()*1.6)),
+		}))
+	}
 
 	var tide *gogui.GradientDef
 	if !c.Ringing {
@@ -367,7 +549,7 @@ func (v *View) full(w *gogui.Window, c timer.Card) gogui.View {
 			},
 		}
 	}
-	return v.UI.Presses.Pressable(gogui.Column, widgets.Blocking(gogui.ContainerCfg{
+	return v.pressable(gogui.Column, gogui.ContainerCfg{
 		ID:       "timer",
 		Width:    fw,
 		Height:   fh,
@@ -378,9 +560,7 @@ func (v *View) full(w *gogui.Window, c timer.Card) gogui.View {
 		Padding:  gogui.PaddingLarge,
 		Spacing:  gogui.SpacingLarge,
 		Content:  content,
-	}),
-
-		v.tap(c))
+	}, v.tap(c))
 }
 
 func (v *View) face(w *gogui.Window, c timer.Card, clock schema.Clock) gogui.View {
@@ -390,16 +570,16 @@ func (v *View) face(w *gogui.Window, c timer.Card, clock schema.Clock) gogui.Vie
 	ink.Text = v.tint(w, c, ink.Surface)
 
 	face := timerFace(clock.Face)
-	left, name := c.Left, c.Name
+	left, name := c.Left, cardName(c)
 	if c.Ringing {
 		left, name = 0, ""
 	}
 	bw := float32(vw) * 0.8
 	bh := min(float32(vh)*0.55, bw*0.62)
 	box := ui.Rect{W: int(bw), H: int(bh)}
-	panel := v.UI.Presses.Pressable(
+	panel := v.pressable(
 		gogui.Column,
-		widgets.Blocking(v.UI.Toolkit.Panel(gogui.ContainerCfg{
+		v.UI.Toolkit.Panel(gogui.ContainerCfg{
 			ID:      "timer",
 			Width:   bw,
 			Height:  bh,
@@ -407,17 +587,27 @@ func (v *View) face(w *gogui.Window, c timer.Card, clock schema.Clock) gogui.Vie
 			Padding: gogui.NoPadding,
 			Clip:    true,
 			Content: []gogui.View{face.Draw(w, box, timerReading(left, face, name), ink)},
-		})),
+		}),
 		v.tap(c),
 	)
+	content := []gogui.View{panel}
+	if keys := v.cardKeys(c, style.Reach()*1.2); keys != nil {
+		content = append(content, gogui.Row(gogui.ContainerCfg{
+			Sizing:  gogui.FitFit,
+			Padding: gogui.NoPadding,
+			Spacing: gogui.SpacingLarge,
+			Content: keys,
+		}))
+	}
 	return gogui.Column(gogui.ContainerCfg{
 		Width:   float32(vw),
 		Height:  float32(vh),
 		Sizing:  gogui.FixedFixed,
 		Padding: gogui.NoPadding,
+		Spacing: gogui.SpacingLarge,
 		HAlign:  gogui.HAlignCenter,
 		VAlign:  gogui.VAlignMiddle,
-		Content: []gogui.View{panel},
+		Content: content,
 	})
 }
 
@@ -425,48 +615,20 @@ func (v *View) corner(w *gogui.Window, c timer.Card, scene Scene) gogui.View {
 	if c.Ringing {
 		return v.dialStyle(w, c)
 	}
-	t := gogui.CurrentTheme()
 	vw, vh := w.WindowSize()
-	pal := v.UI.Palette()
-	label := timer.Remaining(c.Left)
-
-	st := t.TextStyleTitle
-	st.Color = widgets.Color(pal.Text)
-	mini := st.Size * 1.6
-	wide := mini * 0.16
-	radius := mini/2 - wide/2
-	share := c.Share()
-	v.sweep(w, c, 2*math.Pi*radius)
-	fill, track := widgets.Color(pal.Accent), widgets.Color(pal.Accent.Blend(pal.Surface, 0.75))
-	ring := gogui.DrawCanvas(gogui.DrawCanvasCfg{
-		ID:      "timer-corner",
-		Width:   mini,
-		Height:  mini,
-		Version: uint64(time.Now().UnixNano()),
-		OnDraw: func(dc *gogui.DrawContext) {
-			drawRing(dc, mini/2, mini/2, radius, wide, share, fill, track)
-		},
-	})
-
-	pad := t.Cfg.PaddingMedium.Left
-	gap := t.Cfg.SpacingMedium
-	words := w.TextWidth(zeroed(label), st) * 1.05
-	cw, ch := 2*pad+mini+gap+words, 2*pad+mini
-	chip := v.UI.Presses.Pressable(
-		gogui.Row,
-		widgets.Blocking(v.UI.Toolkit.Panel(gogui.ContainerCfg{
-			ID:      "timer",
-			Width:   cw,
-			Height:  ch,
-			Sizing:  gogui.FixedFixed,
-			VAlign:  gogui.VAlignMiddle,
-			Padding: gogui.PaddingMedium,
-			Spacing: gogui.SpacingMedium,
-			Clip:    true,
-			Content: []gogui.View{ring, gogui.Label(label, st)},
-		})),
-		v.tap(c),
-	)
+	cards := v.stripCards(c)
+	var chips []gogui.View
+	var cw, ch float32
+	for i, card := range cards {
+		var extra []gogui.View
+		var extraWidth float32
+		if i == 0 {
+			extra, extraWidth = v.cornerExtras(w, c)
+		}
+		chip, width, height := v.cornerChip(w, card, stripID(i), extra, extraWidth)
+		chips = append(chips, chip)
+		cw, ch = max(cw, width), ch+height+gogui.CurrentTheme().Cfg.SpacingSmall
+	}
 
 	margin := style.Reach() * 0.5
 	left := scene.WeatherTopRight
@@ -484,9 +646,97 @@ func (v *View) corner(w *gogui.Window, c timer.Card, scene Scene) gogui.View {
 		Sizing:  gogui.FixedFixed,
 		Padding: gogui.NoPadding,
 		Content: []gogui.View{
-			widgets.Placed(ui.Rect{X: int(x), Y: int(y), W: int(cw), H: int(ch)}, chip),
+			widgets.Placed(ui.Rect{X: int(x), Y: int(y), W: int(cw), H: int(ch)}, gogui.Column(
+				gogui.ContainerCfg{
+					Sizing:  gogui.FitFit,
+					HAlign:  gogui.HAlignRight,
+					Padding: gogui.NoPadding,
+					Spacing: gogui.SpacingSmall,
+					Content: chips,
+				},
+			)),
 		},
 	})
+}
+
+func (v *View) cornerExtras(w *gogui.Window, c timer.Card) ([]gogui.View, float32) {
+	if c.Ringing {
+		return nil, 0
+	}
+	var keys []gogui.View
+	var width float32
+	if v.minimized {
+		side := style.Reach()
+		keys = append(keys, v.key("timer-expand", gogui.IconExpand, side, func() {
+			v.minimized, v.expanded = false, false
+		}))
+		width += side
+	}
+	if more := v.moreKey(w, c); more != nil {
+		_, _, wide := v.moreLook(w, c)
+		keys = append(keys, more...)
+		width += wide
+	}
+	return keys, width
+}
+
+func (v *View) cornerChip(
+	w *gogui.Window,
+	c timer.Card,
+	id string,
+	extra []gogui.View,
+	extraWidth float32,
+) (gogui.View, float32, float32) {
+	t := gogui.CurrentTheme()
+	pal := v.UI.Palette()
+	label := timer.Remaining(c.Left)
+
+	st := t.TextStyleTitle
+	st.Color = widgets.Color(pal.Text)
+	mini := st.Size * 1.6
+	canvas := mini + 2
+	wide := mini * 0.16
+	radius := mini/2 - wide/2
+	share := c.Share()
+	v.sweep(w, c, 2*math.Pi*radius)
+	fill, track := widgets.Color(pal.Accent), widgets.Color(pal.Accent.Blend(pal.Surface, 0.75))
+	ring := gogui.DrawCanvas(gogui.DrawCanvasCfg{
+		ID:      id + "-corner",
+		Width:   canvas,
+		Height:  canvas,
+		Version: uint64(time.Now().UnixNano()),
+		OnDraw: func(dc *gogui.DrawContext) {
+			drawRing(dc, canvas/2, canvas/2, radius, wide, share, fill, track)
+		},
+	})
+
+	padding := t.Cfg.PaddingMedium
+	gap := t.Cfg.SpacingMedium
+	words := w.TextWidth(zeroed(label), st) * 1.05
+	inside := []gogui.View{ring, gogui.Label(label, st)}
+	tall := canvas
+	cw := padding.Left + padding.Right + canvas + gap + words
+	own := v.cardKeys(c, style.Reach())
+	keys := append(extra, own...)
+	cw += extraWidth + float32(len(own))*style.Reach() + float32(len(keys))*gap
+	if len(keys) > 0 {
+		inside = append(inside, keys...)
+		tall = max(tall, style.Reach())
+	}
+	chip := v.pressable(
+		gogui.Row,
+		v.UI.Toolkit.Panel(gogui.ContainerCfg{
+			ID:      id,
+			Width:   cw,
+			Sizing:  gogui.FixedFit,
+			VAlign:  gogui.VAlignMiddle,
+			Padding: gogui.PaddingMedium,
+			Spacing: gogui.SpacingMedium,
+			Content: inside,
+		}),
+		v.cornerTap(c),
+	)
+	return chip, cw, padding.Top + padding.Bottom + tall
 }
 
 func (v *View) tint(w *gogui.Window, c timer.Card, toward theme.Color) theme.Color {
@@ -495,6 +745,13 @@ func (v *View) tint(w *gogui.Window, c timer.Card, toward theme.Color) theme.Col
 		return pal.Accent
 	}
 	return widgets.Pulse(w, v.Again, pal.Warning, toward)
+}
+
+func (v *View) cornerTap(c timer.Card) func(gogui.EventCtx) {
+	if v.minimized && !c.Ringing {
+		return func(gogui.EventCtx) { v.minimized = false }
+	}
+	return v.tap(c)
 }
 
 func (v *View) tap(c timer.Card) func(gogui.EventCtx) {
@@ -598,7 +855,54 @@ func timerReads(c timer.Card) (label, name string) {
 	if c.Ringing {
 		return timer.Remaining(0), ""
 	}
-	return timer.Remaining(c.Left), c.Name
+	return timer.Remaining(c.Left), cardName(c)
+}
+
+func cardEntry(c timer.Card) timer.Entry {
+	return timer.Entry{ID: c.ID, Name: c.Name, Paused: c.Paused, Failed: c.Failed}
+}
+
+func cardName(c timer.Card) string {
+	note := dialNote(cardEntry(c))
+	switch {
+	case note == "":
+		return c.Name
+	case c.Name == "":
+		return note
+	}
+	return c.Name + " · " + note
+}
+
+func (v *View) cardKeys(c timer.Card, side float32) []gogui.View {
+	if c.Ringing || c.ID == "" {
+		return nil
+	}
+	e := cardEntry(c)
+	return []gogui.View{
+		v.key("timer-key-"+opCancel+"-"+c.ID, keyGlyph(e, opCancel), side, v.press(e, opCancel)),
+		v.key("timer-key-"+opPause+"-"+c.ID, keyGlyph(e, opPause), side, v.press(e, opPause)),
+	}
+}
+
+func (v *View) minimizeKey(side float32) gogui.View {
+	return v.key("timer-minimize", gogui.IconArrowDown, side, func() { v.minimized = true })
+}
+
+func (v *View) key(id, glyph string, side float32, do func()) gogui.View {
+	st := widgets.IconStyle(widgets.Color(v.UI.Palette().Text))
+	st.Size = side * 0.5
+	return v.UI.Toolkit.Keyed(gogui.ContainerCfg{
+		ID:     id,
+		Width:  side,
+		Height: side,
+		Sizing: gogui.FixedFixed,
+		Radius: gogui.RadiusLarge,
+		Color:  widgets.KeyFill(v.UI.Palette()),
+	}, glyph, st, style.Rest, func(gogui.EventCtx) { do() })
+}
+
+func filler() gogui.View {
+	return gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding})
 }
 
 func timerGlyph(c timer.Card) string {

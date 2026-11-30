@@ -42,6 +42,13 @@ type fakeQueue struct {
 	mu      sync.Mutex
 	samples []int16
 	times   int
+	duck    float32
+}
+
+func (h *fakeQueue) Duck(gain float32) {
+	h.mu.Lock()
+	h.duck = gain
+	h.mu.Unlock()
 }
 
 func (h *fakeQueue) Speed(times int) {
@@ -215,6 +222,20 @@ func (b *broken) Read(ctx context.Context, pcm []int16) (int, error) {
 
 func (b *broken) Stop() { b.stops.Add(1) }
 
+func TestUnduckingRestoresTheQueueAtOnce(t *testing.T) {
+	o := newOutput()
+	q := &fakeQueue{}
+	o.q = q
+	o.Duck(true)
+	if q.duck >= 1 {
+		t.Fatalf("ducked queue gain %v", q.duck)
+	}
+	o.Duck(false)
+	if q.duck != 1 {
+		t.Errorf("unducked queue gain %v, want 1", q.duck)
+	}
+}
+
 func TestAReadThatFailsAfterAHandoffStopsNothing(t *testing.T) {
 	o := newOutput()
 	o.q = &fakeQueue{}
@@ -361,6 +382,29 @@ func (*fromApp) Kind() nowplaying.Kind { return nowplaying.FromApp }
 type fastSource struct{ endless }
 
 func (*fastSource) Fast() {}
+
+func (*fastSource) Showing() playback.Showing { return playback.Showing{Length: time.Hour} }
+
+type liveFast struct{ endless }
+
+func (*liveFast) Fast() {}
+
+func TestALiveStreamNeverPlaysFast(t *testing.T) {
+	q := &fakeQueue{}
+	o := newOutput()
+	o.q = q
+	live := &liveFast{}
+	o.Play(live)
+	c := o.cur.card
+	if c.Now().Can.Has(nowplaying.CanFast) {
+		t.Error("a live stream offered to play fast")
+	}
+	c.Speed(2)
+	if q.times > 1 {
+		t.Errorf("a live stream played at speed %d", q.times)
+	}
+	o.Stop(live)
+}
 
 func TestOnlyAFastSourcePlaysFastAndAStopPutsTheSpeedBack(t *testing.T) {
 	q := &fakeQueue{}

@@ -6,6 +6,7 @@ import (
 	gogui "github.com/go-gui-org/go-gui/gui"
 
 	"github.com/ygelfand/libcountertop/pkg/assistant/timer"
+	"github.com/ygelfand/libcountertop/pkg/display/style"
 	"github.com/ygelfand/libcountertop/pkg/display/theme"
 	"github.com/ygelfand/libcountertop/pkg/display/widgets"
 	"github.com/ygelfand/libcountertop/pkg/say"
@@ -101,6 +102,21 @@ func dialID(i int) string { return fmt.Sprintf("timer-split-%d", i) }
 func (v *View) split(w *gogui.Window, c timer.Card) gogui.View {
 	vw, vh := w.WindowSize()
 	fw, fh := float32(vw), float32(vh)
+	var head gogui.View
+	if !c.Ringing {
+		side := style.Reach()
+		margin := side * 0.3
+		head = gogui.Row(gogui.ContainerCfg{
+			Width:   fw,
+			Height:  side + 2*margin,
+			Sizing:  gogui.FixedFixed,
+			HAlign:  gogui.HAlignRight,
+			VAlign:  gogui.VAlignMiddle,
+			Padding: gogui.NewPadding(margin, margin, margin, margin),
+			Content: []gogui.View{v.minimizeKey(side)},
+		})
+		fh -= side + 2*margin
+	}
 	entries := shownEntries(c)
 	cells := splitCells(len(entries), fw, fh)
 	views := make([]gogui.View, len(cells))
@@ -121,8 +137,13 @@ func (v *View) split(w *gogui.Window, c timer.Card) gogui.View {
 	default:
 		rows = []gogui.View{splitRow(views[:2]), splitRow(views[2:])}
 	}
+	if head != nil {
+		rows = append([]gogui.View{head}, rows...)
+	}
 	return gogui.Column(
-		widgets.Blocking(splitScreenCfg(rows, fw, fh, widgets.Color(v.UI.Palette().Background))),
+		widgets.Blocking(
+			splitScreenCfg(rows, fw, float32(vh), widgets.Color(v.UI.Palette().Background)),
+		),
 	)
 }
 

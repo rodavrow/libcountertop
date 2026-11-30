@@ -62,6 +62,7 @@ func TestSharedFlattensIntoTheEmbeddingStruct(t *testing.T) {
 		"time",
 		"todo",
 		"tv",
+		"twitch",
 		"update",
 		"visual",
 		"voice",

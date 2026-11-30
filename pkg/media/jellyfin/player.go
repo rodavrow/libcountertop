@@ -29,8 +29,7 @@ type PlayerOptions struct {
 }
 
 type Player struct {
-	o PlayerOptions
-	// stopped hears about every title that stops, so lists showing its progress reload.
+	o       PlayerOptions
 	stopped func(Item)
 
 	mu      sync.Mutex
@@ -46,8 +45,7 @@ type playing struct {
 	cancel  context.CancelFunc
 	ended   bool
 	started bool
-	// at is the last position the player reported; it reads 0 once playback has stopped.
-	at time.Duration
+	at      time.Duration
 }
 
 func NewPlayer(o PlayerOptions) *Player { return &Player{o: o} }
@@ -77,7 +75,7 @@ func (p *Player) Play(lib *Library, it Item, from time.Duration, subtitle int) e
 			HTTP:     p.o.HTTP,
 			Output:   p.o.Output,
 			Resample: p.o.Resample,
-			Screen:   it.Type != "track",
+			Screen:   true,
 			Target:   p.decoded,
 			Ready:    p.changed,
 			Finished: p.finished,
@@ -239,7 +237,6 @@ func (p *Player) report(now *playing, st State, at time.Duration) {
 	now.started = true
 	p.mu.Unlock()
 	if !started && st == Stopped {
-		// Never reported as playing: say so first, so the server keeps the position.
 		_ = now.lib.Report(ctx, now.item, now.stream, Playing, at, false)
 		started = true
 	}
