@@ -1132,6 +1132,9 @@ features:
   speaker:
     _: Bluetooth speaker
     hint: Play from a phone over Bluetooth
+  webapp:
+    _: Web app
+    hint: Address, name and zoom
   title: Connected services
 feedback:
   group:

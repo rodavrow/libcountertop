@@ -1126,6 +1126,9 @@ features:
   speaker:
     _: Altoparlante Bluetooth
     hint: Riproduci da un telefono via Bluetooth
+  webapp:
+    _: App web
+    hint: Indirizzo, nome e zoom
   title: Servizi connessi
 feedback:
   group:
