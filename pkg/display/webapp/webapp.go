@@ -9,6 +9,7 @@ import (
 	"time"
 
 	gogui "github.com/go-gui-org/go-gui/gui"
+	esphome "github.com/ygelfand/go-esphome-device"
 
 	"github.com/ygelfand/libcountertop/pkg/display/apps"
 	"github.com/ygelfand/libcountertop/pkg/display/navigation"
@@ -110,6 +111,10 @@ func (a *App) Name() string { return "webapp" }
 func (a *App) Settings() *setting.Controls[schema.WebApp] { return a.knobs }
 
 func (a *App) Restore(c schema.WebApp) { a.knobs.PublishFrom(c) }
+
+// Entities are the web app's settings as Home Assistant entities; the component registry
+// only publishes them from a component that has this method.
+func (a *App) Entities() []esphome.Entity { return a.knobs.Entities() }
 
 // Page is the web app's settings page for the on-device settings.
 func (a *App) Page() *shell.Page { return settings.ServicePage(say.T("webapp.app"), a.knobs) }

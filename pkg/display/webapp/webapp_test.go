@@ -6,11 +6,15 @@ import (
 
 	"github.com/ygelfand/libcountertop/pkg/display/screens"
 	"github.com/ygelfand/libcountertop/pkg/display/shell"
+	"github.com/ygelfand/libcountertop/pkg/runtime/component"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 )
 
 // The screens package shows the on-screen keyboard for a covering view that is a TypingPage.
 var _ screens.TypingPage = (*View)(nil)
+
+// The component registry publishes settings to Home Assistant only from component.Entities.
+var _ component.Entities = (*App)(nil)
 
 type section struct{ at schema.WebApp }
 
@@ -119,5 +123,12 @@ func TestOpeningWithNoAddressStartsNoPage(t *testing.T) {
 	a.view.page.mu.Unlock()
 	if started {
 		t.Error("a page session started with no address")
+	}
+}
+
+func TestRegressionEveryWebAppSettingReachesHomeAssistant(t *testing.T) {
+	a, _ := newApp(schema.DefaultWebApp())
+	if got, want := len(a.Entities()), len(NewTable().Rows()); got != want {
+		t.Errorf("%d entities, want one per setting (%d)", got, want)
 	}
 }
