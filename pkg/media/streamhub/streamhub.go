@@ -178,6 +178,8 @@ func (c *Client) once(
 		return res.StatusCode, ErrLogin
 	case res.StatusCode == http.StatusBadGateway:
 		return res.StatusCode, ErrReceiver
+	case res.StatusCode == http.StatusServiceUnavailable:
+		return res.StatusCode, ErrBusy
 	case res.StatusCode >= 300:
 		return res.StatusCode, fmt.Errorf("streamhub: %s: HTTP %d", what, res.StatusCode)
 	}
