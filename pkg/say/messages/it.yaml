@@ -2522,6 +2522,7 @@ streamhub:
   starting: "Avvio…"
   busy: "Il ricevitore è occupato o il canale non è disponibile"
   receiver: "Il ricevitore non è raggiungibile"
+  broken: "Questo canale non può essere riprodotto in questo momento"
   watch: "Guarda"
 style:
   eink: E-ink

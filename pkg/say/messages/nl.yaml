@@ -2520,6 +2520,7 @@ streamhub:
   starting: "Starten…"
   busy: "De ontvanger is bezet of de zender is niet beschikbaar"
   receiver: "De ontvanger is niet bereikbaar"
+  broken: "Deze zender kan nu niet worden afgespeeld"
   watch: "Kijken"
 style:
   eink: E-ink

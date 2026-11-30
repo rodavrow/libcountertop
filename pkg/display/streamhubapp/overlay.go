@@ -2,6 +2,7 @@ package streamhubapp
 
 import (
 	"errors"
+	"net/url"
 	"time"
 
 	gogui "github.com/go-gui-org/go-gui/gui"
@@ -61,7 +62,10 @@ func failureKey(err error) string {
 	case errors.Is(err, streamhub.ErrLogin):
 		return "streamhub.status.refused"
 	}
-	return "streamhub.status.unreachable"
+	if _, network := errors.AsType[*url.Error](err); network {
+		return "streamhub.status.unreachable"
+	}
+	return "streamhub.broken"
 }
 
 func trouble(broke streamhub.Playing, err error) string {
