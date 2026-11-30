@@ -1119,6 +1119,9 @@ features:
   speaker:
     _: Bluetooth-Lautsprecher
     hint: Von einem Telefon über Bluetooth abspielen
+  webapp:
+    _: Web-App
+    hint: Adresse, Name und Zoom
   title: Verbundene Dienste
 feedback:
   group:

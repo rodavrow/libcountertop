@@ -1119,6 +1119,9 @@ features:
   speaker:
     _: Loa Bluetooth
     hint: Phát từ điện thoại qua Bluetooth
+  webapp:
+    _: Ứng dụng web
+    hint: Địa chỉ, tên và thu phóng
   title: Dịch vụ kết nối
 feedback:
   group:

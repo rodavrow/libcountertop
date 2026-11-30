@@ -1119,6 +1119,9 @@ features:
   speaker:
     _: Bluetooth-luidspreker
     hint: Afspelen vanaf een telefoon via Bluetooth
+  webapp:
+    _: Web-app
+    hint: Adres, naam en zoom
   title: Verbonden diensten
 feedback:
   group:
