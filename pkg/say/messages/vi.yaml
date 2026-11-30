@@ -3111,6 +3111,26 @@ weather:
 webaccess:
   address: Địa chỉ
   title: Truy cập web
+webapp:
+  app: "Ứng dụng web"
+  loading: "Đang tải trang…"
+  unreachable: "Không truy cập được trang · chạm để thử lại"
+  unset: "Đặt địa chỉ của ứng dụng này trong Cài đặt › Ứng dụng web"
+  group:
+    webapp: "Ứng dụng web"
+  setting:
+    name:
+      _: "Tên ứng dụng web"
+      help: "Tên hiển thị trên ô ứng dụng; để trống là Ứng dụng web"
+    url:
+      _: "Địa chỉ ứng dụng web"
+      help: "Địa chỉ trang mà ứng dụng mở, ví dụ một dịch vụ tự lưu trữ; nếu không có giao thức thì dùng http. Ứng dụng chỉ ở trên máy chủ này"
+    icon:
+      _: "Biểu tượng ứng dụng web"
+      help: "Biểu tượng Material Design cho ô ứng dụng, như mdi:television; hiển thị sau khi khởi động lại"
+    scale:
+      _: "Thu phóng ứng dụng web"
+      help: "Kích thước trang; nhỏ hơn thì hiển thị được nhiều hơn"
 wifi:
   busy: Đang tham gia mạng khác
   failed: Không thể tham gia {{.Network}}

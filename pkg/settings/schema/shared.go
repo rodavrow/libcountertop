@@ -47,6 +47,7 @@ type Shared struct {
 
 	YouTubeAccounts YouTubeAccounts `json:"youtube_accounts,omitzero"`
 	Plex            Plex            `json:"plex,omitzero"`
+	WebApp          WebApp          `json:"web_app"`
 }
 
 func DefaultShared() Shared {
@@ -86,6 +87,7 @@ func DefaultShared() Shared {
 		Voice:      DefaultVoice(),
 		Wake:       DefaultWake(),
 		Weather:    DefaultWeather(),
+		WebApp:     DefaultWebApp(),
 	}
 }
 
@@ -150,6 +152,7 @@ type Sections[C any] struct {
 
 	YouTubeAccounts storage.Binding[C, YouTubeAccounts]
 	Plex            storage.Binding[C, Plex]
+	WebApp          storage.Binding[C, WebApp]
 }
 
 func NewSections[C any](store func() *storage.Store[C], shared func(*C) *Shared) Sections[C] {
@@ -204,7 +207,8 @@ func NewSections[C any](store func() *storage.Store[C], shared func(*C) *Shared)
 			shared,
 			func(s *Shared) *YouTubeAccounts { return &s.YouTubeAccounts },
 		),
-		Plex: bind(store, shared, func(s *Shared) *Plex { return &s.Plex }),
+		Plex:   bind(store, shared, func(s *Shared) *Plex { return &s.Plex }),
+		WebApp: bind(store, shared, func(s *Shared) *WebApp { return &s.WebApp }),
 	}
 }
 

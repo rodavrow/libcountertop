@@ -3128,6 +3128,26 @@ weather:
 webaccess:
   address: Address
   title: Web access
+webapp:
+  app: "Web app"
+  loading: "Loading the page…"
+  unreachable: "The page can't be reached · tap to try again"
+  unset: "Set this app's address in Settings › Web app"
+  group:
+    webapp: "Web app"
+  setting:
+    name:
+      _: "Web app name"
+      help: "Name shown on the app's tile; Web app when empty"
+    url:
+      _: "Web app address"
+      help: "Address of the page the app opens, for example a self-hosted service; http is assumed when no scheme is given. The app stays on this server"
+    icon:
+      _: "Web app icon"
+      help: "Material Design icon for the app's tile, such as mdi:television; shows after a restart"
+    scale:
+      _: "Web app zoom"
+      help: "Size of the page; lower fits more on the screen"
 wifi:
   busy: Already joining another network
   failed: Couldn't join {{.Network}}

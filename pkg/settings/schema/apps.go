@@ -27,6 +27,7 @@ const (
 	AppRecipes    = "recipes"
 	AppThermostat = "thermostat"
 	AppTV         = "tv"
+	AppWeb        = "web"
 	AppYouTube    = "youtube"
 )
 

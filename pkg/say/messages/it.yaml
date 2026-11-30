@@ -3112,6 +3112,26 @@ weather:
 webaccess:
   address: Indirizzo
   title: Accesso web
+webapp:
+  app: "App web"
+  loading: "Caricamento della pagina…"
+  unreachable: "La pagina non è raggiungibile · tocca per riprovare"
+  unset: "Imposta l'indirizzo di questa app in Impostazioni › App web"
+  group:
+    webapp: "App web"
+  setting:
+    name:
+      _: "Nome dell'app web"
+      help: "Nome mostrato sul riquadro dell'app; App web se vuoto"
+    url:
+      _: "Indirizzo dell'app web"
+      help: "Indirizzo della pagina che l'app apre, ad esempio un servizio self-hosted; senza schema si presume http. L'app resta su questo server"
+    icon:
+      _: "Icona dell'app web"
+      help: "Icona Material Design per il riquadro, come mdi:television; appare dopo un riavvio"
+    scale:
+      _: "Zoom dell'app web"
+      help: "Dimensione della pagina; più basso mostra di più sullo schermo"
 wifi:
   busy: Già in connessione a un'altra rete
   failed: Impossibile connettersi a {{.Network}}
