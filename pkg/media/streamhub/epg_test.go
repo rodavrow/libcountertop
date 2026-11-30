@@ -83,7 +83,7 @@ func TestNowIsKeyedByService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got["a"].Title != "News" {
+	if len(got) != 1 || got.For("a").Title != "News" {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -129,5 +129,27 @@ func TestProgressIsClamped(t *testing.T) {
 	}
 	if got := (Event{}).Progress(at(0)); got != 0 {
 		t.Errorf("an empty event is %v through", got)
+	}
+}
+
+func TestNowIsFoundForAChannelWhoseRefCarriesItsName(t *testing.T) {
+	h := newHub(t)
+	h.on("/api/epgbouquet", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"events":[
+			{"id":1,"begin_timestamp":1796035500,"duration_sec":1800,"title":"News",
+			 "sref":"1:0:19:515E:842:2:11A0000:0:0:0:"}]}`))
+	})
+	got, err := h.client().Now(context.Background(), "bq")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := got.For("1:0:19:515E:842:2:11A0000:0:0:0::ITV1 London HD"); e.Title != "News" {
+		t.Errorf("a named ref found %+v", e)
+	}
+	if e := got.For("1:0:19:515E:842:2:11A0000:0:0:0:"); e.Title != "News" {
+		t.Errorf("the plain ref found %+v", e)
+	}
+	if e := got.For("1:0:19:9999:842:2:11A0000:0:0:0:"); e.Title != "" {
+		t.Errorf("another channel found %+v", e)
 	}
 }

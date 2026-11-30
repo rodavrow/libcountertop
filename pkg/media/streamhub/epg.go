@@ -84,15 +84,36 @@ func (c *Client) events(ctx context.Context, path string, q url.Values) ([]Event
 	return out, nil
 }
 
-func (c *Client) Now(ctx context.Context, bouquet string) (map[string]Event, error) {
+// On keeps what is on now by channel. A bouquet can list a channel with its name after the
+// reference, where the guide has the bare reference.
+type On map[string]Event
+
+func bare(ref string) string {
+	parts := strings.SplitN(ref, ":", 11)
+	if len(parts) < 11 {
+		return ref
+	}
+	return strings.Join(parts[:10], ":") + ":"
+}
+
+func (o On) For(ref string) Event {
+	if e, ok := o[ref]; ok {
+		return e
+	}
+	return o[bare(ref)]
+}
+
+func (c *Client) Now(ctx context.Context, bouquet string) (On, error) {
 	events, err := c.events(ctx, "/api/epgbouquet", url.Values{"bRef": {bouquet}})
 	if err != nil {
 		return nil, err
 	}
-	out := make(map[string]Event, len(events))
+	out := make(On, len(events))
 	for _, e := range events {
-		if _, ok := out[e.Ref]; !ok {
-			out[e.Ref] = e
+		for _, ref := range []string{e.Ref, bare(e.Ref)} {
+			if _, ok := out[ref]; !ok {
+				out[ref] = e
+			}
 		}
 	}
 	return out, nil

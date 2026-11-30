@@ -88,7 +88,7 @@ func (a *App) channels(w *gogui.Window) gogui.View {
 			w,
 			"streamhub-ch-"+itoa(i),
 			c,
-			on[c.Ref],
+			on.For(c.Ref),
 			now,
 			watching.Channel.Ref == c.Ref,
 			starting.Channel.Ref == c.Ref,

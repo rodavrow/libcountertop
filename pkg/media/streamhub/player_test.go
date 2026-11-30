@@ -400,3 +400,18 @@ func TestPausingFreesTheSessionAndResumingStartsItAgain(t *testing.T) {
 		return r.hub.sessionsLive() == 1 && len(r.screen.media()) == 2
 	})
 }
+
+func TestAFailureFromTheChannelBeforeDoesNotRestartTheNewOne(t *testing.T) {
+	r := newRig(t)
+	_ = r.player.Play(channel("A"))
+	_ = r.player.Play(channel("B"))
+	r.screen.broke(errors.New("404 from the session that was stopped"))
+	r.screen.set(func(f *fakeScreen) { f.shown = true })
+	r.until("B showed", func() bool { return r.player.seen() })
+	if got := len(r.screen.media()); got != 2 {
+		t.Errorf("%d loads, want 2: A then B, and no restart", got)
+	}
+	if _, _, failed := r.player.Failed(); failed {
+		t.Error("B was marked failed by A's failure")
+	}
+}

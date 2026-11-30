@@ -191,7 +191,8 @@ func (p *Player) fail(now Playing, err error) {
 
 func (p *Player) broke(err error) {
 	p.mu.Lock()
-	if p.playing != nil {
+	// Before its picture shows, a failure heard here can belong to the channel just left.
+	if p.playing != nil && p.playing.seen {
 		p.playing.err = err
 	}
 	p.mu.Unlock()
