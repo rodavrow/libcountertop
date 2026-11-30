@@ -131,7 +131,7 @@ func (a *App) VideoLayer(w *gogui.Window, vw, vh int, shown bool) gogui.View {
 func (a *App) bannerText(watching streamhub.Playing) bannerText {
 	s := a.o.StreamHub
 	events, _ := s.Schedule(watching.Channel.Ref)
-	fallback := s.Now(watching.Bouquet)[watching.Channel.Ref]
+	fallback := s.Now(watching.Bouquet).For(watching.Channel.Ref)
 	return describe(watching, events, fallback, time.Now(), a.clock)
 }
 
@@ -241,7 +241,7 @@ func (a *App) panel(w *gogui.Window, vw, vh int, watching streamhub.Playing) gog
 			fill = gogui.RGBA(0xff, 0xff, 0xff, 0x24)
 		}
 		text := []gogui.View{gogui.Label(widgets.Ellipsize(w, c.Name, body, room), body)}
-		if title := on[c.Ref].Title; title != "" {
+		if title := on.For(c.Ref).Title; title != "" {
 			text = append(text, gogui.Label(widgets.Ellipsize(w, title, small, room), small))
 		}
 		rows = append(rows, a.o.UI.Toolkit.Pressable(gogui.Row, gogui.ContainerCfg{

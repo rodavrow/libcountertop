@@ -58,7 +58,7 @@ type Service struct {
 	mu        sync.Mutex
 	bouquets  *shelf[[]Bouquet]
 	channels  map[string]*shelf[[]Channel]
-	now       map[string]*shelf[map[string]Event]
+	now       map[string]*shelf[On]
 	schedules map[string]*shelf[[]Event]
 }
 
@@ -116,7 +116,7 @@ func (s *Service) clear() {
 	defer s.mu.Unlock()
 	s.bouquets = &shelf[[]Bouquet]{}
 	s.channels = map[string]*shelf[[]Channel]{}
-	s.now = map[string]*shelf[map[string]Event]{}
+	s.now = map[string]*shelf[On]{}
 	s.schedules = map[string]*shelf[[]Event]{}
 }
 
@@ -191,15 +191,15 @@ func (s *Service) Channels(bouquet string) ([]Channel, bool, error) {
 	})
 }
 
-func (s *Service) Now(bouquet string) map[string]Event {
+func (s *Service) Now(bouquet string) On {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sh := s.now[bouquet]
 	if sh == nil {
-		sh = &shelf[map[string]Event]{}
+		sh = &shelf[On]{}
 		s.now[bouquet] = sh
 	}
-	on, _, _ := read(s, sh, nowLife, func(ctx context.Context) (map[string]Event, error) {
+	on, _, _ := read(s, sh, nowLife, func(ctx context.Context) (On, error) {
 		return s.client.Now(ctx, bouquet)
 	})
 	return on
@@ -253,7 +253,7 @@ func (s *Service) Watch(bouquet string, ch Channel) error {
 	s.mu.Lock()
 	var programme string
 	if sh := s.now[bouquet]; sh != nil {
-		programme = sh.value[ch.Ref].Title
+		programme = sh.value.For(ch.Ref).Title
 	}
 	s.mu.Unlock()
 	return s.player.Play(Playing{Bouquet: bouquet, Channel: ch, Programme: programme})
