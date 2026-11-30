@@ -3201,6 +3201,26 @@ weather:
 webaccess:
   address: Adres
   title: Webtoegang
+webapp:
+  app: "Web-app"
+  loading: "Pagina laden…"
+  unreachable: "De pagina is niet bereikbaar · tik om opnieuw te proberen"
+  unset: "Stel het adres van deze app in onder Instellingen › Web-app"
+  group:
+    webapp: "Web-app"
+  setting:
+    name:
+      _: "Naam van de web-app"
+      help: "Naam op de tegel van de app; Web-app als die leeg is"
+    url:
+      _: "Adres van de web-app"
+      help: "Adres van de pagina die de app opent, bijvoorbeeld een zelfgehoste dienst; zonder schema wordt http aangenomen. De app blijft op deze server"
+    icon:
+      _: "Pictogram van de web-app"
+      help: "Material Design-pictogram voor de tegel, zoals mdi:television; zichtbaar na een herstart"
+    scale:
+      _: "Zoom van de web-app"
+      help: "Grootte van de pagina; lager toont meer op het scherm"
 wifi:
   busy: Al bezig met verbinden met een ander netwerk
   failed: Kon niet verbinden met {{.Network}}

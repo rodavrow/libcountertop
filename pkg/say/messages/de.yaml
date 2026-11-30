@@ -3201,6 +3201,26 @@ weather:
 webaccess:
   address: Adresse
   title: Webzugriff
+webapp:
+  app: "Web-App"
+  loading: "Seite wird geladen…"
+  unreachable: "Die Seite ist nicht erreichbar · zum erneuten Versuch tippen"
+  unset: "Lege die Adresse dieser App unter Einstellungen › Web-App fest"
+  group:
+    webapp: "Web-App"
+  setting:
+    name:
+      _: "Name der Web-App"
+      help: "Name auf der Kachel der App; leer bedeutet Web-App"
+    url:
+      _: "Adresse der Web-App"
+      help: "Adresse der Seite, die die App öffnet, zum Beispiel ein selbst gehosteter Dienst; ohne Schema wird http angenommen. Die App bleibt auf diesem Server"
+    icon:
+      _: "Symbol der Web-App"
+      help: "Material-Design-Symbol für die Kachel, etwa mdi:television; erscheint nach einem Neustart"
+    scale:
+      _: "Zoom der Web-App"
+      help: "Größe der Seite; kleiner zeigt mehr auf dem Bildschirm"
 wifi:
   busy: Verbindet bereits mit einem anderen Netzwerk
   failed: Verbindung mit {{.Network}} fehlgeschlagen

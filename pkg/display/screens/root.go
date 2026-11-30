@@ -121,9 +121,29 @@ func (a *App) lovelace() bool {
 	return a.o.Lovelace != nil && a.o.Home != nil && a.o.Home.Speaks() == schema.HomeLovelace
 }
 
-func (a *App) pageTyping(covering *Screen) bool {
-	return covering == nil && a.o.Offering() == "" && a.lovelace() &&
-		a.o.Lovelace.Home.Typing()
+// TypingPage is a web page whose text fields take the on-screen keyboard.
+type TypingPage interface {
+	Typing() bool
+	Type(ch rune)
+	Press(code gogui.KeyCode)
+	Hide()
+}
+
+func (a *App) pageTyping(covering *Screen) bool { return a.typingPage(covering) != nil }
+
+// typingPage is the page that wants the keyboard now: the covering screen's, when it is a
+// web page, or else the dashboard's.
+func (a *App) typingPage(covering *Screen) TypingPage {
+	if covering != nil {
+		if p, ok := covering.View.(TypingPage); ok && p.Typing() {
+			return p
+		}
+		return nil
+	}
+	if a.o.Offering() == "" && a.lovelace() && a.o.Lovelace.Home.Typing() {
+		return a.o.Lovelace.Home
+	}
+	return nil
 }
 
 func (a *App) dashboard(w *gogui.Window) gogui.View {

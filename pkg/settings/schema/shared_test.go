@@ -67,6 +67,7 @@ func TestSharedFlattensIntoTheEmbeddingStruct(t *testing.T) {
 		"voice",
 		"wake",
 		"weather",
+		"web_app",
 	}
 	got := make([]string, 0, len(top))
 	for key := range top {
