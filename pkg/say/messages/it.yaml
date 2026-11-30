@@ -2518,15 +2518,11 @@ streamhub:
   filter: "Filtra i bouquet"
   empty: "Nessun canale in questo bouquet"
   nothing: "Nessuna informazione sul programma"
-  now: "Ora"
   next: "A seguire"
   starting: "Avvio…"
   busy: "Il ricevitore è occupato o il canale non è disponibile"
   receiver: "Il ricevitore non è raggiungibile"
   watch: "Guarda"
-  earlier: "Prima"
-  later: "Dopo"
-  list: "Canali"
 style:
   eink: E-ink
   glass: Vetro

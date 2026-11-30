@@ -51,6 +51,9 @@ type App struct {
 	filter  string
 	shift   time.Duration
 	shown   *programme
+	listing bool
+	zapped  time.Time
+	fade    *time.Timer
 }
 
 func New(o Options) *App {
@@ -193,7 +196,7 @@ func (a *App) watch(bouquet string, c streamhub.Channel) {
 		}
 		a.redraw()
 	})
-	a.redraw()
+	a.linger()
 }
 
 func (a *App) redraw() {

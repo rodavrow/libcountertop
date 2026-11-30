@@ -2531,15 +2531,11 @@ streamhub:
   filter: "Filter bouquets"
   empty: "No channels in this bouquet"
   nothing: "No programme information"
-  now: "Now"
   next: "Next"
   starting: "Starting…"
   busy: "The receiver is busy or the channel is unavailable"
   receiver: "The receiver can't be reached"
   watch: "Watch"
-  earlier: "Earlier"
-  later: "Later"
-  list: "Channels"
 style:
   eink: E-ink
   glass: Glass

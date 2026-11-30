@@ -2516,15 +2516,11 @@ streamhub:
   filter: "Boeketten filteren"
   empty: "Geen zenders in dit boeket"
   nothing: "Geen programma-informatie"
-  now: "Nu"
   next: "Straks"
   starting: "Starten…"
   busy: "De ontvanger is bezet of de zender is niet beschikbaar"
   receiver: "De ontvanger is niet bereikbaar"
   watch: "Kijken"
-  earlier: "Eerder"
-  later: "Later"
-  list: "Zenders"
 style:
   eink: E-ink
   glass: Glas

@@ -2516,15 +2516,11 @@ streamhub:
   filter: "Bouquets filtern"
   empty: "Keine Sender in diesem Bouquet"
   nothing: "Keine Programminformationen"
-  now: "Jetzt"
   next: "Danach"
   starting: "Startet…"
   busy: "Der Receiver ist belegt oder der Sender ist nicht verfügbar"
   receiver: "Der Receiver ist nicht erreichbar"
   watch: "Ansehen"
-  earlier: "Früher"
-  later: "Später"
-  list: "Sender"
 style:
   eink: E-Ink
   glass: Glas

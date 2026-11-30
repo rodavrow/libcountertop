@@ -2518,15 +2518,11 @@ streamhub:
   filter: "Lọc nhóm kênh"
   empty: "Không có kênh nào trong nhóm này"
   nothing: "Không có thông tin chương trình"
-  now: "Đang phát"
   next: "Tiếp theo"
   starting: "Đang bắt đầu…"
   busy: "Đầu thu đang bận hoặc kênh không khả dụng"
   receiver: "Không kết nối được đầu thu"
   watch: "Xem"
-  earlier: "Trước"
-  later: "Sau"
-  list: "Kênh"
 style:
   eink: E-ink
   glass: Kính
