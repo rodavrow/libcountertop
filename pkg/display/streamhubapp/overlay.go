@@ -64,6 +64,10 @@ func failureKey(err error) string {
 	return "streamhub.status.unreachable"
 }
 
+func trouble(broke streamhub.Playing, err error) string {
+	return broke.Channel.Name + " · " + say.T(failureKey(err))
+}
+
 func (a *App) lingering(now time.Time) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()

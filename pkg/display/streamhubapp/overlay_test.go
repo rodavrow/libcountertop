@@ -80,3 +80,11 @@ func TestTheBannerLingersAfterAZap(t *testing.T) {
 		t.Error("still there after its time")
 	}
 }
+
+func TestTroubleNamesTheChannelAndTheReason(t *testing.T) {
+	got := trouble(bbc(), fmt.Errorf("start: %w", streamhub.ErrBusy))
+	want := "BBC One HD · " + say.T("streamhub.busy")
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

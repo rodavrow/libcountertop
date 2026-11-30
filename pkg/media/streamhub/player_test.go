@@ -31,6 +31,17 @@ type fakeScreen struct {
 	shown  bool
 	paused bool
 	stops  int
+	broke  func(error)
+}
+
+// die is what the real player does when a stream breaks mid-play: the picture goes and the
+// failure is reported through the remote, not through Failed.
+func (f *fakeScreen) die(err error) {
+	f.mu.Lock()
+	f.shown = false
+	broke := f.broke
+	f.mu.Unlock()
+	broke(err)
 }
 
 func (f *fakeScreen) Load(m cast.Media, _ time.Duration, _ bool) error {
@@ -101,7 +112,10 @@ func newRig(t *testing.T) *rig {
 		default:
 		}
 	}}, r.hub.client())
-	r.player.open = func(func()) screen { return r.screen }
+	r.player.open = func(_ func(), broke func(error)) screen {
+		r.screen.broke = broke
+		return r.screen
+	}
 	r.player.tick, r.player.retryAfter = time.Millisecond, time.Millisecond
 	t.Cleanup(r.player.Stop)
 	return r
@@ -165,7 +179,7 @@ func TestStoppingStopsTheSession(t *testing.T) {
 	}
 }
 
-func TestASupersededPlayStopsItsLateSession(t *testing.T) {
+func TestAZapDuringAStartWaitsForItAndStopsItFirst(t *testing.T) {
 	r := newRig(t)
 	hold := make(chan struct{})
 	r.hub.mu.Lock()
@@ -176,21 +190,146 @@ func TestASupersededPlayStopsItsLateSession(t *testing.T) {
 	r.until("the first start reached the server", func() bool { return len(r.hub.called()) == 1 })
 	second := make(chan error, 1)
 	go func() { second <- r.player.Play(channel("B")) }()
-	if err := <-second; err != nil {
-		t.Fatal(err)
+	r.until("the second play is the one starting", func() bool {
+		now, ok := r.player.Starting()
+		return ok && now.Channel.Name == "B"
+	})
+	if got := r.hub.called(); len(got) != 1 {
+		t.Fatalf("the second start did not wait for the first: %v", got)
 	}
 	close(hold)
 	if err := <-first; err != nil {
 		t.Errorf("the superseded play: %v", err)
 	}
-	if n := r.hub.sessionsLive(); n != 1 {
-		t.Errorf("%d sessions on the server, want 1: %v", n, r.hub.called())
+	if err := <-second; err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"start 1:0:1:A", "stop 1:0:1:A", "start 1:0:1:B"}
+	if got := r.hub.called(); !slices.Equal(got, want) {
+		t.Errorf("the server saw %v, want %v", got, want)
 	}
 	if now, _ := r.player.Now(); now.Channel.Name != "B" {
 		t.Errorf("playing %q, want B", now.Channel.Name)
 	}
 	if media := r.screen.media(); len(media) != 1 {
 		t.Errorf("%d playlists loaded, want only B's", len(media))
+	}
+}
+
+func TestAZapPassedOverWhileWaitingNeverStarts(t *testing.T) {
+	r := newRig(t)
+	hold := make(chan struct{})
+	r.hub.mu.Lock()
+	r.hub.hold = hold
+	r.hub.mu.Unlock()
+	done := make(chan error, 3)
+	go func() { done <- r.player.Play(channel("A")) }()
+	r.until("A reached the server", func() bool { return len(r.hub.called()) == 1 })
+	go func() { done <- r.player.Play(channel("B")) }()
+	r.until("B is waiting", func() bool {
+		now, ok := r.player.Starting()
+		return ok && now.Channel.Name == "B"
+	})
+	go func() { done <- r.player.Play(channel("C")) }()
+	r.until("C is waiting", func() bool {
+		now, ok := r.player.Starting()
+		return ok && now.Channel.Name == "C"
+	})
+	close(hold)
+	for range 3 {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	want := []string{"start 1:0:1:A", "stop 1:0:1:A", "start 1:0:1:C"}
+	if got := r.hub.called(); !slices.Equal(got, want) {
+		t.Errorf("the server saw %v, want %v", got, want)
+	}
+}
+
+func TestARetryForAChannelThatWasLeftDoesNothing(t *testing.T) {
+	r := newRig(t)
+	_ = r.player.Play(channel("A"))
+	r.player.mu.Lock()
+	left := r.player.playing
+	r.player.mu.Unlock()
+	_ = r.player.Play(channel("B"))
+	before := len(r.hub.called())
+	if err := r.player.play(left.now, 1, left); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.hub.called(); len(got) != before {
+		t.Errorf("a stale retry reached the server: %v", got)
+	}
+	if now, _ := r.player.Now(); now.Channel.Name != "B" {
+		t.Errorf("playing %q, want B", now.Channel.Name)
+	}
+}
+
+func TestAStreamThatDiesMidPlayIsStartedAgainOnce(t *testing.T) {
+	r := newRig(t)
+	r.screen.set(func(f *fakeScreen) { f.shown = true })
+	_ = r.player.Play(channel("A"))
+	r.until("the picture showed", func() bool { return r.player.seen() })
+	r.screen.die(errors.New("segments stopped"))
+	r.until("it was started again", func() bool { return len(r.screen.media()) == 2 })
+	r.screen.set(func(f *fakeScreen) { f.shown = true })
+	r.until("the picture showed again", func() bool { return r.player.seen() })
+	r.screen.die(errors.New("segments stopped"))
+	r.until("the player gave up", func() bool {
+		_, _, ok := r.player.Failed()
+		return ok
+	})
+	if media := r.screen.media(); len(media) != 2 {
+		t.Errorf("%d loads, want 2", len(media))
+	}
+	if n := r.hub.sessionsLive(); n != 0 {
+		t.Errorf("%d sessions left on the server", n)
+	}
+}
+
+func TestStoppingForgetsAFailure(t *testing.T) {
+	r := newRig(t)
+	r.hub.on("/hls/start", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	_ = r.player.Play(channel("A"))
+	if _, _, ok := r.player.Failed(); !ok {
+		t.Fatal("no failure to forget")
+	}
+	r.player.Stop()
+	if _, _, ok := r.player.Failed(); ok {
+		t.Error("a failure outlived Stop")
+	}
+}
+
+func TestAFailureIsForgottenAfterAWhile(t *testing.T) {
+	r := newRig(t)
+	r.player.failFor = time.Millisecond
+	r.hub.on("/hls/start", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	_ = r.player.Play(channel("A"))
+	r.until("the failure was forgotten", func() bool {
+		_, _, ok := r.player.Failed()
+		return !ok
+	})
+}
+
+func TestLeavingAPausedChannelLetsItGo(t *testing.T) {
+	r := newRig(t)
+	r.screen.set(func(f *fakeScreen) { f.shown = true })
+	_ = r.player.Play(channel("A"))
+	r.until("the picture showed", func() bool { return r.player.seen() })
+	r.screen.set(func(f *fakeScreen) { f.paused = true })
+	r.until("pausing freed the session", func() bool { return r.hub.sessionsLive() == 0 })
+	r.screen.set(func(f *fakeScreen) { f.shown = false })
+	r.until("the channel was let go", func() bool {
+		_, ok := r.player.Now()
+		return !ok
+	})
+	if got := len(r.screen.media()); got != 1 {
+		t.Errorf("%d loads, want 1: leaving must not start it again", got)
 	}
 }
 

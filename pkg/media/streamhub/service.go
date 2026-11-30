@@ -53,6 +53,7 @@ type Service struct {
 	player *Player
 	knobs  *setting.Controls[schema.StreamHub]
 	guide  chan struct{}
+	retry  time.Duration
 
 	mu        sync.Mutex
 	bouquets  *shelf[[]Bouquet]
@@ -70,7 +71,7 @@ type shelf[T any] struct {
 }
 
 func New(o Options) *Service {
-	s := &Service{o: o, guide: make(chan struct{}, guideAtOne)}
+	s := &Service{o: o, guide: make(chan struct{}, guideAtOne), retry: retryLife}
 	s.client = NewClient(o.HTTP, func() Account {
 		c := o.Settings.Read()
 		return Account{Server: c.Server, Username: c.Username, Password: c.Password}
@@ -127,15 +128,13 @@ func (s *Service) Status() Status {
 	case !c.SignedIn():
 		return SignedOut
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	b := s.bouquets
+	all, loaded, err := s.Bouquets()
 	switch {
-	case !b.loaded:
+	case !loaded:
 		return Connecting
-	case b.err == nil:
+	case err == nil || len(all) > 0:
 		return Ready
-	case errors.Is(b.err, ErrLogin):
+	case errors.Is(err, ErrLogin):
 		return Refused
 	}
 	return Unreachable
@@ -153,7 +152,7 @@ func read[T any](
 	s *Service, sh *shelf[T], life time.Duration, get func(context.Context) (T, error),
 ) (T, bool, error) {
 	if sh.err != nil {
-		life = retryLife
+		life = s.retry
 	}
 	if !sh.busy && (!sh.loaded || time.Since(sh.at) > life) && !errors.Is(sh.err, ErrLogin) {
 		sh.busy = true

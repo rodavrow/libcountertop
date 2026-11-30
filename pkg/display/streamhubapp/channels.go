@@ -62,6 +62,7 @@ func (a *App) channels(w *gogui.Window) gogui.View {
 	}
 	on := a.o.StreamHub.Now(b.Ref)
 	watching, _ := a.o.StreamHub.Watching()
+	starting, _ := a.o.StreamHub.Player().Starting()
 	now := time.Now()
 	pitch := style.Reach() * rowUnits
 	width := a.bodyWidth(w)
@@ -83,16 +84,36 @@ func (a *App) channels(w *gogui.Window) gogui.View {
 			rows = append(rows, heading(c.Name, width, pitch))
 			continue
 		}
-		rows = append(rows, a.channelRow(w, "streamhub-ch-"+itoa(i), c, on[c.Ref], now,
-			watching.Channel.Ref == c.Ref, width, pitch, func() { a.watch(b.Ref, c) }))
+		rows = append(rows, a.channelRow(
+			w,
+			"streamhub-ch-"+itoa(i),
+			c,
+			on[c.Ref],
+			now,
+			watching.Channel.Ref == c.Ref,
+			starting.Channel.Ref == c.Ref,
+			width,
+			pitch,
+			func() { a.watch(b.Ref, c) },
+		))
 	}
 	if rest := len(all) - 1 - last; last >= 0 && rest > 0 {
 		rows = append(rows, spacer(width, float32(rest)*pitch))
 	}
-	return gogui.Column(gogui.ContainerCfg{
+	list := gogui.Column(gogui.ContainerCfg{
 		ID: listID, Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.NoSpacing,
 		Scrollable: true, ScrollMode: gogui.ScrollVerticalOnly, Clip: true,
 		OnGesture: a.o.UI.HoldStill, Content: rows,
+	})
+	broke, why, failed := a.o.StreamHub.Player().Failed()
+	if !failed {
+		return list
+	}
+	warn := gogui.CurrentTheme().Cfg.TextStyleDef
+	warn.Color = widgets.Color(a.o.UI.Palette().Danger)
+	return gogui.Column(gogui.ContainerCfg{
+		Sizing: gogui.FillFill, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall,
+		Content: []gogui.View{gogui.Label(trouble(broke, why), warn), list},
 	})
 }
 
@@ -110,7 +131,7 @@ func (a *App) channelRow(
 	c streamhub.Channel,
 	on streamhub.Event,
 	now time.Time,
-	chosen bool,
+	chosen, starting bool,
 	width, pitch float32,
 	tap func(),
 ) gogui.View {
@@ -125,7 +146,9 @@ func (a *App) channelRow(
 	name := min(reach*4.5, width*0.35)
 	rest := max(width-number-logoW-name-4*reach*0.25-2*gogui.PadSmall, 1)
 	programme := []gogui.View{}
-	if on.Title != "" {
+	if starting {
+		programme = append(programme, gogui.Label(say.T("streamhub.starting"), small))
+	} else if on.Title != "" {
 		programme = append(programme,
 			gogui.Label(widgets.Ellipsize(w, on.Title, small, rest), small),
 			bar(rest, rest*float32(on.Progress(now))))

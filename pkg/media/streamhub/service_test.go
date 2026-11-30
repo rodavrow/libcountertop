@@ -64,7 +64,8 @@ func newBench(t *testing.T, at schema.StreamHub) *bench {
 		default:
 		}
 	}})
-	b.s.player.open = func(func()) screen { return b.screen }
+	b.s.player.open = func(func(), func(error)) screen { return b.screen }
+	b.s.retry = time.Millisecond
 	b.s.player.tick = time.Millisecond
 	t.Cleanup(b.s.player.Stop)
 	return b
@@ -258,4 +259,33 @@ func TestABouquetWithNoChannelsDoesNotStep(t *testing.T) {
 	if next, ok := b.s.Step(1); ok {
 		t.Errorf("stepped to %+v in a bouquet with no channels", next)
 	}
+}
+
+func down(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }
+
+func TestAFailedRefreshKeepsTheListAndTheAppReady(t *testing.T) {
+	b := newBench(t, signedIn())
+	b.until("ready", func() bool { return b.s.Status() == Ready })
+	b.hub.on("/api/bouquets", down)
+	b.s.mu.Lock()
+	b.s.bouquets.at = time.Time{}
+	b.s.mu.Unlock()
+	b.until("the refresh failed", func() bool {
+		_, _, err := b.s.Bouquets()
+		return err != nil
+	})
+	if got := b.s.Status(); got != Ready {
+		t.Errorf("status %v with a list in hand, want Ready", got)
+	}
+	if all, _, _ := b.s.Bouquets(); len(all) != 2 {
+		t.Errorf("%d bouquets kept, want 2", len(all))
+	}
+}
+
+func TestAnUnreachableServerIsTriedAgainByAskingForTheStatus(t *testing.T) {
+	b := newBench(t, signedIn())
+	b.hub.on("/api/bouquets", down)
+	b.until("unreachable", func() bool { return b.s.Status() == Unreachable })
+	b.hub.reply("/api/bouquets", map[string]any{"bouquets": [][]string{{bq, "UK"}}})
+	b.until("ready once the receiver is back", func() bool { return b.s.Status() == Ready })
 }

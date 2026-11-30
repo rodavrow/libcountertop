@@ -17,6 +17,7 @@ const (
 	watchEvery = time.Second
 	retryWait  = 3 * time.Second
 	retries    = 1
+	failShown  = 15 * time.Second
 )
 
 type PlayerOptions struct {
@@ -44,11 +45,12 @@ type screen interface {
 type Player struct {
 	o          PlayerOptions
 	client     *Client
-	open       func(finished func()) screen
+	open       func(finished func(), broke func(error)) screen
 	tick       time.Duration
 	retryAfter time.Duration
+	failFor    time.Duration
 
-	loading sync.Mutex
+	zap sync.Mutex
 
 	mu       sync.Mutex
 	screen   screen
@@ -65,49 +67,76 @@ type playing struct {
 	tries   int
 	parked  bool
 	seen    bool
+	err     error
 }
 
 type failure struct {
 	now Playing
 	err error
+	at  time.Time
 }
 
+// remote keeps the player's own controls and hears of a stream that breaks mid-play, which
+// urlplayer reports nowhere else.
+type remote struct {
+	up    *urlplayer.Player
+	broke func(error)
+}
+
+func (r *remote) Play() error              { return r.up.Play() }
+func (r *remote) Pause() error             { return r.up.Pause() }
+func (r *remote) Stop() error              { return r.up.Stop() }
+func (r *remote) Seek(time.Duration) error { return nil }
+func (r *remote) Failed(err error)         { r.broke(err) }
+
 func NewPlayer(o PlayerOptions, c *Client) *Player {
-	p := &Player{o: o, client: c, tick: watchEvery, retryAfter: retryWait}
-	p.open = func(finished func()) screen {
-		return urlplayer.New(urlplayer.Options{
+	p := &Player{o: o, client: c, tick: watchEvery, retryAfter: retryWait, failFor: failShown}
+	p.open = func(finished func(), broke func(error)) screen {
+		r := &remote{broke: broke}
+		r.up = urlplayer.New(urlplayer.Options{
 			HTTP:     c.HTTP(),
 			Output:   o.Output,
 			Resample: o.Resample,
 			Screen:   true,
 			Target:   o.Target,
+			Remote:   r,
 			Ready:    p.changed,
 			Finished: finished,
 		})
+		return r.up
 	}
 	return p
 }
 
-func (p *Player) Play(now Playing) error { return p.play(now, 0) }
+func (p *Player) Play(now Playing) error { return p.play(now, 0, nil) }
 
-// play frees the receiver's tuner before asking for the next channel: the server keeps a
-// session, and the tuner with it, until it is told to stop.
-func (p *Player) play(now Playing, tries int) error {
+// play frees the receiver's tuner before asking for the next channel, and never has two
+// requests for a channel out at once: the receiver has one tuner, and the server keeps a
+// session, and the tuner with it, until it is told to stop. A play for only goes ahead just
+// while only is still the channel playing.
+func (p *Player) play(now Playing, tries int, only *playing) error {
 	p.mu.Lock()
+	if only != nil && p.playing != only {
+		p.mu.Unlock()
+		return nil
+	}
 	p.turn++
 	mine := p.turn
 	old := p.playing
 	p.playing, p.starting, p.failed = nil, &now, nil
 	p.mu.Unlock()
-	p.release(old)
 	p.changed()
 
+	p.zap.Lock()
+	defer p.zap.Unlock()
+	p.release(old)
+	if !p.mine(mine) {
+		return nil
+	}
 	ctx, done := context.WithTimeout(context.Background(), startTime)
 	s, err := p.client.Start(ctx, now.Channel.Ref)
 	done()
 
-	p.loading.Lock()
-	defer p.loading.Unlock()
 	p.mu.Lock()
 	if p.turn != mine {
 		p.mu.Unlock()
@@ -118,13 +147,13 @@ func (p *Player) play(now Playing, tries int) error {
 	}
 	p.starting = nil
 	if err != nil {
-		p.failed = &failure{now: now, err: err}
+		p.fail(now, err)
 		p.mu.Unlock()
 		p.changed()
 		return err
 	}
 	if p.screen == nil {
-		p.screen = p.open(p.finished)
+		p.screen = p.open(p.finished, p.broke)
 	}
 	sc := p.screen
 	ctx, cancel := context.WithCancel(context.Background())
@@ -148,11 +177,31 @@ func (p *Player) play(now Playing, tries int) error {
 	return nil
 }
 
+func (p *Player) mine(turn int) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.turn == turn
+}
+
+// fail is called with mu held.
+func (p *Player) fail(now Playing, err error) {
+	p.failed = &failure{now: now, err: err, at: time.Now()}
+	time.AfterFunc(p.failFor, p.changed)
+}
+
+func (p *Player) broke(err error) {
+	p.mu.Lock()
+	if p.playing != nil {
+		p.playing.err = err
+	}
+	p.mu.Unlock()
+}
+
 func (p *Player) Stop() {
 	p.mu.Lock()
 	p.turn++
 	pl, sc := p.playing, p.screen
-	p.playing, p.starting = nil, nil
+	p.playing, p.starting, p.failed = nil, nil, nil
 	p.mu.Unlock()
 	p.release(pl)
 	if sc != nil {
@@ -182,13 +231,13 @@ func (p *Player) letGo(pl *playing) {
 }
 
 func (p *Player) drop(pl *playing, err error) {
+	p.release(pl)
 	p.mu.Lock()
 	if p.playing == pl {
 		p.playing = nil
-		p.failed = &failure{now: pl.now, err: err}
+		p.fail(pl.now, err)
 	}
 	p.mu.Unlock()
-	p.release(pl)
 	p.changed()
 }
 
@@ -215,15 +264,10 @@ func (p *Player) end(id string) {
 	}
 }
 
-func (p *Player) current(pl *playing) bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.playing == pl
-}
-
 func (p *Player) follow(ctx context.Context, sc screen, pl *playing) {
 	tick := time.NewTicker(p.tick)
 	defer tick.Stop()
+	gone := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -231,18 +275,20 @@ func (p *Player) follow(ctx context.Context, sc screen, pl *playing) {
 		case <-tick.C:
 		}
 		p.mu.Lock()
-		parked, seen := pl.parked, pl.seen
+		parked, seen, err := pl.parked, pl.seen, pl.err
 		p.mu.Unlock()
+		_, shown := sc.Shown()
 		paused := sc.Paused()
 		switch {
+		case parked && !shown:
+			p.letGo(pl)
+			return
 		case parked && !paused:
-			if p.current(pl) {
-				_ = p.play(pl.now, pl.tries)
-			}
+			_ = p.play(pl.now, pl.tries, pl)
 			return
 		case parked:
 			continue
-		case paused:
+		case paused && shown:
 			p.mu.Lock()
 			pl.parked = true
 			id := pl.session
@@ -252,7 +298,10 @@ func (p *Player) follow(ctx context.Context, sc screen, pl *playing) {
 			p.changed()
 			continue
 		}
-		if err := sc.Failed(); err != nil {
+		if err == nil {
+			err = sc.Failed()
+		}
+		if err != nil {
 			if ctx.Err() != nil {
 				return
 			}
@@ -266,18 +315,18 @@ func (p *Player) follow(ctx context.Context, sc screen, pl *playing) {
 				return
 			case <-time.After(p.retryAfter):
 			}
-			if p.current(pl) {
-				_ = p.play(pl.now, pl.tries+1)
-			}
+			_ = p.play(pl.now, pl.tries+1, pl)
 			return
 		}
-		_, shown := sc.Shown()
 		switch {
 		case shown && !seen:
 			p.mu.Lock()
 			pl.seen = true
 			p.mu.Unlock()
 			p.changed()
+		case seen && !shown && !gone:
+			// A stream that broke loses its picture a moment before its failure arrives.
+			gone = true
 		case seen && !shown:
 			p.letGo(pl)
 			return
@@ -309,7 +358,7 @@ func (p *Player) Starting() (Playing, bool) {
 func (p *Player) Failed() (Playing, error, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.failed == nil {
+	if p.failed == nil || time.Since(p.failed.at) > p.failFor {
 		return Playing{}, nil, false
 	}
 	return p.failed.now, p.failed.err, true
