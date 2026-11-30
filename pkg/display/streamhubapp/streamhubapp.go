@@ -49,6 +49,8 @@ type App struct {
 	tab     string
 	picking bool
 	filter  string
+	shift   time.Duration
+	shown   *programme
 }
 
 func New(o Options) *App {
@@ -124,7 +126,7 @@ func (a *App) head() gogui.View {
 	keys := []gogui.View{
 		a.chip("streamhub-bouquet", "mdi:satellite-variant", name, picking, func() {
 			a.mu.Lock()
-			a.picking, a.filter = !a.picking, ""
+			a.picking, a.filter, a.shown = !a.picking, "", nil
 			a.mu.Unlock()
 		}),
 	}
@@ -132,7 +134,7 @@ func (a *App) head() gogui.View {
 		keys = append(keys, a.chip("streamhub-tab-"+t, "", say.T("streamhub."+t),
 			!picking && tab == t, func() {
 				a.mu.Lock()
-				a.tab, a.picking = t, false
+				a.tab, a.picking, a.shown = t, false, nil
 				a.mu.Unlock()
 			}))
 	}

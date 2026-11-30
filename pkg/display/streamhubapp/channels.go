@@ -17,9 +17,20 @@ const (
 	overscan = 8
 )
 
-var tabs = []string{channelsTab}
+var tabs = []string{channelsTab, guideTab}
 
-func (a *App) tabBody(w *gogui.Window, _ string) gogui.View { return a.channels(w) }
+func (a *App) tabBody(w *gogui.Window, tab string) gogui.View {
+	a.mu.Lock()
+	shown := a.shown
+	a.mu.Unlock()
+	switch {
+	case shown != nil:
+		return a.sheet(*shown)
+	case tab == guideTab:
+		return a.guide(w)
+	}
+	return a.channels(w)
+}
 
 func (a *App) listed() (streamhub.Bouquet, []streamhub.Channel, gogui.View) {
 	s := a.o.StreamHub
