@@ -1238,8 +1238,32 @@ func (s *Stream) size() {
 	if err := p.Unmarshal(s.sps); err != nil {
 		return
 	}
-	s.Width, s.Height = p.Width(), p.Height()
+	s.Width, s.Height = shown(p)
 	s.measured()
+}
+
+var pixelShapes = [...][2]int{
+	1: {1, 1}, {12, 11}, {10, 11}, {16, 11}, {40, 33}, {24, 11}, {20, 11}, {32, 11},
+	{80, 33}, {18, 11}, {15, 11}, {64, 33}, {160, 99}, {4, 3}, {3, 2}, {2, 1},
+}
+
+// shown is the size a picture is meant to be seen at: broadcast SD is coded narrow, with
+// pixels that are wider than they are tall.
+func shown(p h264.SPS) (w, h int) {
+	w, h = p.Width(), p.Height()
+	if p.VUI == nil || !p.VUI.AspectRatioInfoPresentFlag {
+		return w, h
+	}
+	sw, sh := int(p.VUI.SarWidth), int(p.VUI.SarHeight)
+	if idc := int(p.VUI.AspectRatioIdc); idc < len(pixelShapes) {
+		sw, sh = pixelShapes[idc][0], pixelShapes[idc][1]
+	} else if idc != 255 {
+		return w, h
+	}
+	if sw <= 0 || sh <= 0 {
+		return w, h
+	}
+	return (w*sw/sh + 1) &^ 1, h
 }
 
 func (s *Stream) measured() { s.sizeOnce.Do(func() { close(s.sized) }) }
