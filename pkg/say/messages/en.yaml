@@ -2548,6 +2548,7 @@ streamhub:
   starting: "Starting…"
   busy: "The receiver is busy or the channel is unavailable"
   receiver: "The receiver can't be reached"
+  broken: "This channel won't play right now"
   watch: "Watch"
 style:
   eink: E-ink

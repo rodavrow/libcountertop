@@ -3,6 +3,7 @@ package streamhubapp
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"testing"
 	"time"
 
@@ -55,10 +56,11 @@ func TestTheBannerFallsBackToTheBouquetsNowWhileTheScheduleLoads(t *testing.T) {
 
 func TestAFailureSaysWhy(t *testing.T) {
 	for err, want := range map[error]string{
-		fmt.Errorf("start: %w", streamhub.ErrBusy):     "streamhub.busy",
-		fmt.Errorf("start: %w", streamhub.ErrReceiver): "streamhub.receiver",
-		errors.New("dial tcp: no route to host"):       "streamhub.status.unreachable",
-		fmt.Errorf("start: %w", streamhub.ErrLogin):    "streamhub.status.refused",
+		fmt.Errorf("start: %w", streamhub.ErrBusy):         "streamhub.busy",
+		fmt.Errorf("start: %w", streamhub.ErrReceiver):     "streamhub.receiver",
+		&url.Error{Op: "Get", Err: errors.New("no route")}: "streamhub.status.unreachable",
+		errors.New("hls: segment 0: EOF"):                  "streamhub.broken",
+		fmt.Errorf("start: %w", streamhub.ErrLogin):        "streamhub.status.refused",
 	} {
 		got := failureKey(err)
 		if got != want || say.Missing(got) {

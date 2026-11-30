@@ -2533,6 +2533,7 @@ streamhub:
   starting: "Startet…"
   busy: "Der Receiver ist belegt oder der Sender ist nicht verfügbar"
   receiver: "Der Receiver ist nicht erreichbar"
+  broken: "Dieser Sender lässt sich gerade nicht abspielen"
   watch: "Ansehen"
 style:
   eink: E-Ink

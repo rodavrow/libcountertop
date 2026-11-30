@@ -818,7 +818,10 @@ func (s *Stream) segment(data []byte, video, audio bool, wall time.Time, in *fmp
 
 func (s *Stream) transport(data []byte, video, audio bool) error {
 	r := &mpegts.Reader{R: bytes.NewReader(data)}
-	if err := r.Initialize(); err != nil {
+	if err := r.Initialize(); errors.Is(err, io.EOF) {
+		slog.Info("hls segment lacks one of its tracks, passing over it", "bytes", len(data))
+		return nil
+	} else if err != nil {
 		return err
 	}
 	r.OnDecodeError(func(err error) { slog.Debug("hls ts", "err", err) })
