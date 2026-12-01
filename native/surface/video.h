@@ -22,6 +22,7 @@ typedef struct {
 	volatile uint32_t gen, shown, dropped;
 } video;
 
+void video_warm(uint32_t codec);
 int video_open(video *v, ANativeWindow *win, uint32_t codec, uint32_t w, uint32_t h, AMediaCrypto *crypto, const char *decoder);
 int video_sample(video *v, int64_t pts, uint32_t flags, const drm_sample *crypt, const uint8_t *data, uint32_t len);
 int video_flush(video *v);

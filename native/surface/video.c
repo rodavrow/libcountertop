@@ -1,4 +1,5 @@
 #include "platform.h"
+#include <dlfcn.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -119,12 +120,64 @@ static void *output(void *arg) {
 	return NULL;
 }
 
+// Some firmware looks every decoder of a type up in a service it does not run, five seconds
+// each, when one is asked for by type. Asking by name skips that, so the name the system picked
+// is kept from the first time.
+#define KINDS 8
+static pthread_mutex_t names_mu = PTHREAD_MUTEX_INITIALIZER;
+static char names[KINDS][128];
+
+static int known(uint32_t kind, char *name, size_t n) {
+	if (kind >= KINDS) return 0;
+	pthread_mutex_lock(&names_mu);
+	snprintf(name, n, "%s", names[kind]);
+	pthread_mutex_unlock(&names_mu);
+	return name[0] != 0;
+}
+
+static void learn(uint32_t kind, AMediaCodec *c) {
+	static int (*name_of)(AMediaCodec *, char **);
+	static void (*release)(AMediaCodec *, char *);
+	if (kind >= KINDS) return;
+	if (!name_of) {
+		name_of = dlsym(RTLD_DEFAULT, "AMediaCodec_getName");
+		release = dlsym(RTLD_DEFAULT, "AMediaCodec_releaseName");
+	}
+	char *name = NULL;
+	if (!name_of || !release || name_of(c, &name) || !name) return;
+	pthread_mutex_lock(&names_mu);
+	snprintf(names[kind], sizeof names[kind], "%s", name);
+	pthread_mutex_unlock(&names_mu);
+	release(c, name);
+}
+
+static AMediaCodec *plain(uint32_t kind, const char *mime) {
+	char name[128];
+	AMediaCodec *c = known(kind, name, sizeof name) ? AMediaCodec_createCodecByName(name) : NULL;
+	if (c) return c;
+	if ((c = AMediaCodec_createDecoderByType(mime))) learn(kind, c);
+	return c;
+}
+
+static void *warm(void *arg) {
+	uint32_t kind = (uint32_t)(uintptr_t)arg;
+	AMediaCodec *c = plain(kind, mime_of(kind));
+	if (c) AMediaCodec_delete(c);
+	return NULL;
+}
+
+void video_warm(uint32_t codec) {
+	pthread_t t;
+	if (!mime_of(codec)) return;
+	if (pthread_create(&t, NULL, warm, (void *)(uintptr_t)codec) == 0) pthread_detach(t);
+}
+
 static void *make(void *arg) {
 	video *v = arg;
 	const char *mime = mime_of(v->kind);
 	int secure = v->crypto && v->decoder[0] && AMediaCrypto_requiresSecureDecoderComponent(mime);
 	AMediaCodec *c = NULL;
-	if (!secure) c = AMediaCodec_createDecoderByType(mime);
+	if (!secure) c = plain(v->kind, mime);
 	else if (v->decoder[0]) c = AMediaCodec_createCodecByName(v->decoder);
 	if (!c) {
 		logw("no decoder for %s%s%s", mime, secure ? " (secure) " : "", v->decoder);

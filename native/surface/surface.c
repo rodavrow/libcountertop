@@ -1247,6 +1247,7 @@ int main(void) {
 #if __ANDROID_API__ >= 28
 	project_display();
 #endif
+	video_warm(CODEC_AVC);
 	logi("ready on %s", SOCKET_PATH);
 	for (;;) {
 		int conn = accept(lsock, NULL, NULL);
