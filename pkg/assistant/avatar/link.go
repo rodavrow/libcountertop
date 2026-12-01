@@ -50,6 +50,7 @@ type screen interface {
 	Hide()
 	Delay(time.Duration)
 	Refused() bool
+	NeedsKey() bool
 	Stats() call.LayerStats
 	Close()
 }
@@ -96,6 +97,8 @@ type link struct {
 	// each refusal in a row, until a picture is shown.
 	reopenAt   time.Time
 	reopenWait time.Duration
+	// keyAsked is when a keyframe was last asked for on behalf of a decoder slow to start.
+	keyAsked time.Time
 	// followed is the last streamed reply this link followed; LiveTalking names it until its
 	// last frame has played, so the next reply must not take it for its own.
 	followed  string
@@ -392,6 +395,9 @@ func (l *link) frame(gen uint64, f rtc.Frame) {
 		l.refused(scr, l.a.makeRoom(l))
 		return
 	}
+	if scr.NeedsKey() {
+		l.askKey()
+	}
 	shown := scr.Stats().Shown
 	l.mu.Lock()
 	if l.scr != scr {
@@ -414,6 +420,21 @@ func (l *link) frame(gen uint64, f rtc.Frame) {
 	if first {
 		slog.Info("avatar picture up", "slot", l.slot+1)
 	}
+}
+
+// askKey asks for a keyframe for a decoder that turned its own away while it was being made,
+// which takes many seconds on some boards.
+func (l *link) askKey() {
+	now := l.a.now()
+	l.mu.Lock()
+	p := l.peer
+	if p == nil || now.Sub(l.keyAsked) < l.a.timing.keyEvery {
+		l.mu.Unlock()
+		return
+	}
+	l.keyAsked = now
+	l.mu.Unlock()
+	p.RequestKey()
 }
 
 // refused drops scr, whose decoder would not open. With room made the next stream may open at

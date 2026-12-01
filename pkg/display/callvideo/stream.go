@@ -41,6 +41,13 @@ func (s *Stream) Refused() bool {
 	return st.Shown == 0 && errors.Is(st.Failed, surface.Broken)
 }
 
+// NeedsKey reports a decoder that is open and waiting for a keyframe to start on.
+func (s *Stream) NeedsKey() bool {
+	s.l.mu.Lock()
+	defer s.l.mu.Unlock()
+	return s.l.open && s.l.keying.wants()
+}
+
 // Place fits the stream inside box, in screen coordinates for the current orientation, at depth
 // z, and shows it once it has a picture. A positive z puts it above the interface.
 func (s *Stream) Place(box display.Rect, z int) {
