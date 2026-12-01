@@ -926,6 +926,10 @@ display:
 doorbell:
   add: Aggiungi campanello
   added: Aggiunto
+  answer_sound:
+    last: Ultima scelta
+    'off': Disattivato
+    'on': Attivato
   app: Campanello
   autosetup: Configurazione automatica
   camera:
@@ -938,6 +942,7 @@ doorbell:
   checking: Verifica…
   connect: Connetti
   entity:
+    answer_sound: Audio alla risposta del campanello
     chime: Suono campanello
     door:
       events: Campanello {{.N}} sorgente eventi
@@ -994,6 +999,9 @@ doorbell:
     vehicle: Sensore veicoli
     visitor: Sensore squillo
   setting:
+    answer_sound:
+      _: Rispondi con audio
+      help: 'Stato dell''altoparlante quando uno squillo apre la vista live'
     chime:
       _: Suono squillo
       help: Suono riprodotto quando un visitatore suona il campanello

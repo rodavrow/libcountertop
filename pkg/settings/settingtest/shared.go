@@ -145,6 +145,7 @@ var Shared = Coverage{
 		"Doorbell.LiveFor":          "doorbell.live_for",
 		"Doorbell.Style":            "doorbell.style",
 		"Doorbell.Visitor":          "doorbell.visitor",
+		"Doorbell.Answer":           "doorbell.answer_sound",
 		"Doorbell.Tab":              "doorbell.tab",
 		"HomeAlarm.Entity":          "homealarm.entity",
 		"HomeAlarm.Look":            "homealarm.look",

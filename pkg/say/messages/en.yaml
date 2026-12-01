@@ -932,6 +932,10 @@ display:
 doorbell:
   add: Add doorbell
   added: Added
+  answer_sound:
+    last: Last used
+    'off': 'Off'
+    'on': 'On'
   app: Doorbell
   autosetup: Auto setup
   camera:
@@ -944,6 +948,7 @@ doorbell:
   checking: Checking…
   connect: Connect
   entity:
+    answer_sound: Doorbell answer sound
     chime: Doorbell ring sound
     door:
       events: Doorbell {{.N}} event source
@@ -1000,6 +1005,9 @@ doorbell:
     vehicle: Vehicle sensor
     visitor: Ring sensor
   setting:
+    answer_sound:
+      _: Answer with sound
+      help: 'Speaker state when a ring opens the live view'
     chime:
       _: Ring sound
       help: Sound played when a visitor rings the doorbell

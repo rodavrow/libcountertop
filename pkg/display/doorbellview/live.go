@@ -101,8 +101,9 @@ func (l *session) start() {
 		return
 	}
 	l.stop = stop
-	l.audible = l.view.rang
-	l.quality = l.v.o.Settings.Read().Doors[l.slot].Stream
+	cfg := l.v.o.Settings.Read()
+	l.audible = l.view.rang && cfg.Answer.Audible(cfg.Doors[l.slot])
+	l.quality = cfg.Doors[l.slot].Stream
 	if v := l.v.o.Bell.LockState(l.slot); v != nil {
 		l.lock = v
 		l.stopLock = v.Changed.Listen(func(string) {
@@ -332,7 +333,13 @@ func (l *session) explain(why string) {
 func (l *session) toggleSound() {
 	l.mu.Lock()
 	l.audible = !l.audible
+	muted := !l.audible
 	l.mu.Unlock()
+	if err := l.v.o.Settings.Update(
+		func(c *schema.Doorbell) { c.Doors[l.slot].Muted = muted },
+	); err != nil {
+		slog.Warn("doorbell speaker choice not saved", "slot", l.slot, "err", err)
+	}
 	l.v.o.Shell.Redraw()
 }
 

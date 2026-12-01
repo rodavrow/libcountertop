@@ -195,17 +195,11 @@ func (v *View) Watch(slot int, rang bool) {
 	l := &session{v: v, slot: slot, view: view, began: time.Now()}
 	v.live = l
 	v.mu.Unlock()
+	v.o.Shell.Push(l.view)
 	if old != nil {
 		old.end()
 		v.o.Shell.Remove(old.view)
 	}
-	v.mu.Lock()
-	current := v.live == l
-	v.mu.Unlock()
-	if !current {
-		return
-	}
-	v.o.Shell.Push(l.view)
 	l.start()
 }
 

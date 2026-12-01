@@ -14,6 +14,7 @@ type Doorbell struct {
 	LiveFor Delay                       `json:"live_for"`
 	Style   AlertStyle                  `json:"style"`
 	Visitor AlertStyle                  `json:"visitor"`
+	Answer  AnswerSound                 `json:"answer_sound"`
 	Tab     bool                        `json:"tab"`
 	Doors   [DoorbellSlots]DoorbellDoor `json:"doors"`
 }
@@ -55,6 +56,36 @@ func DoorbellRingSpans() []Delay {
 
 func DoorbellChimes() []Chime { return append(AlertChimes(), ChimeRing) }
 
+type AnswerSound string
+
+const (
+	AnswerSoundOn   AnswerSound = ""
+	AnswerSoundOff  AnswerSound = "off"
+	AnswerSoundLast AnswerSound = "last"
+)
+
+func AnswerSounds() []AnswerSound {
+	return []AnswerSound{AnswerSoundOn, AnswerSoundOff, AnswerSoundLast}
+}
+
+func (a AnswerSound) Label() string {
+	if a == AnswerSoundOn {
+		return say.T("doorbell.answer_sound.on")
+	}
+	return say.T("doorbell.answer_sound." + string(a))
+}
+
+// Audible says whether an answered ring opens with sound, given the door's last speaker choice.
+func (a AnswerSound) Audible(door DoorbellDoor) bool {
+	switch a {
+	case AnswerSoundOff:
+		return false
+	case AnswerSoundLast:
+		return !door.Muted
+	}
+	return true
+}
+
 type DoorbellDoor struct {
 	Name     string          `json:"name"`
 	UID      string          `json:"uid"`
@@ -71,6 +102,7 @@ type DoorbellDoor struct {
 	Events   DoorbellFeed    `json:"events"`
 	Talk     DoorbellTalk    `json:"talk"`
 	Lock     string          `json:"lock"`
+	Muted    bool            `json:"muted"`
 }
 
 type DoorbellStream string

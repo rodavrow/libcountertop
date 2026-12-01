@@ -31,3 +31,21 @@ func TestMigrateDoorbellPicksAVideoForEveryDoor(t *testing.T) {
 		}
 	}
 }
+
+func TestAnswerSoundFollowsTheChoice(t *testing.T) {
+	cases := []struct {
+		answer AnswerSound
+		muted  bool
+		want   bool
+	}{
+		{AnswerSoundOn, true, true},
+		{AnswerSoundOff, false, false},
+		{AnswerSoundLast, false, true},
+		{AnswerSoundLast, true, false},
+	}
+	for _, c := range cases {
+		if got := c.answer.Audible(DoorbellDoor{Muted: c.muted}); got != c.want {
+			t.Errorf("%q with muted=%v: audible %v, want %v", c.answer, c.muted, got, c.want)
+		}
+	}
+}

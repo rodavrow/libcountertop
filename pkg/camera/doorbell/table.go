@@ -54,6 +54,11 @@ func NewTable(chimes func() []setting.Option) *Table {
 			schema.VisitorStyles(),
 			func(c *schema.Doorbell) *schema.AlertStyle { return &c.Visitor },
 		),
+		setting.Pick(
+			Setting{Name: "answer_sound", Group: Group, Icon: "mdi:volume-high"},
+			schema.AnswerSounds(),
+			func(c *schema.Doorbell) *schema.AnswerSound { return &c.Answer },
+		),
 		setting.Flag(
 			Setting{Name: "tab", Group: Group, Icon: "mdi:tab"},
 			func(c *schema.Doorbell) *bool { return &c.Tab },

@@ -926,6 +926,10 @@ display:
 doorbell:
   add: Thêm chuông cửa
   added: Đã thêm
+  answer_sound:
+    last: Như lần trước
+    'off': Tắt
+    'on': Bật
   app: Chuông cửa
   autosetup: Tự động thiết lập
   camera:
@@ -938,6 +942,7 @@ doorbell:
   checking: Đang kiểm tra…
   connect: Kết nối
   entity:
+    answer_sound: Âm thanh khi trả lời chuông cửa
     chime: Âm thanh chuông cửa
     door:
       events: Nguồn sự kiện chuông cửa {{.N}}
@@ -994,6 +999,9 @@ doorbell:
     vehicle: Cảm biến xe
     visitor: Cảm biến chuông
   setting:
+    answer_sound:
+      _: Trả lời có âm thanh
+      help: 'Trạng thái loa khi chuông mở màn hình trực tiếp'
     chime:
       _: Âm thanh chuông
       help: Âm thanh phát khi khách bấm chuông cửa
