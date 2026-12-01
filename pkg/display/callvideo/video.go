@@ -125,6 +125,7 @@ type layer struct {
 	frames  uint64
 	decoded uint64
 	failed  error
+	keying  keying
 }
 
 func (l *layer) stats() call.LayerStats {
@@ -190,9 +191,13 @@ func (l *layer) Show(f rtc.Frame) {
 			"height",
 			l.size.Height,
 		)
-		l.open, l.failed = true, nil
+		l.open, l.failed, l.keying = true, nil, keying{}
+	}
+	if !l.keying.feeds(f.Key) {
+		return
 	}
 	played, err := feed(c, l.id, f)
+	l.keying.fed(f.Key, err == nil)
 	if err != nil {
 		l.failed = err
 		if errors.Is(err, surface.Broken) {
@@ -278,6 +283,22 @@ func (l *layer) close() {
 	}
 	l.open, l.shown = false, false
 }
+
+// keying holds a decoder to starting on a keyframe. One that is slow to be made turns away the
+// keyframe that opened it, and the frames after that one cannot be decoded without it.
+type keying struct{ keyed bool }
+
+func (k *keying) feeds(key bool) bool { return k.keyed || key }
+
+func (k *keying) fed(key, taken bool) {
+	if !taken {
+		k.keyed = false
+	} else if key {
+		k.keyed = true
+	}
+}
+
+func (k *keying) wants() bool { return !k.keyed }
 
 func feed(c *surface.Client, id uint32, f rtc.Frame) (surface.Played, error) {
 	var flags uint32

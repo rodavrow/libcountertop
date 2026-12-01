@@ -72,6 +72,8 @@ type timing struct {
 	// and how long the clip's first bytes may take.
 	fedFirstSound, fedSilent, rewind, backup time.Duration
 	pending, hold, heldUnplaced              time.Duration
+	// keyEvery is how often a decoder still waiting to start is sent a keyframe.
+	keyEvery time.Duration
 }
 
 var defaults = timing{
@@ -97,6 +99,7 @@ var defaults = timing{
 	hold:          time.Minute,
 	// The screen redraws a held avatar only once a second.
 	heldUnplaced: 2 * time.Second,
+	keyEvery:     time.Second,
 }
 
 var _ turn.Avatar = (*Avatars)(nil)

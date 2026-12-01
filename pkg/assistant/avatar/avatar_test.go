@@ -72,9 +72,17 @@ type fakeScreen struct {
 	failed    error
 	// slow is how many samples the decoder turns away while it starts.
 	slow int
+	// keyless is a decoder that turned its keyframe away and needs another to start on.
+	keyless bool
 }
 
-func (s *fakeScreen) Show(rtc.Frame) {
+func (s *fakeScreen) NeedsKey() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.keyless
+}
+
+func (s *fakeScreen) Show(f rtc.Frame) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -91,8 +99,13 @@ func (s *fakeScreen) Show(rtc.Frame) {
 		// The decoder is still starting: the sample is not taken, which is no refusal.
 		s.slow--
 		s.failed = surface.Full
+		s.keyless = true
 		return
 	}
+	if s.keyless && !f.Key {
+		return
+	}
+	s.keyless = false
 	s.shown++
 }
 
@@ -1123,5 +1136,39 @@ func TestAnAvatarReadiedButNeverShownMakesRoomToo(t *testing.T) {
 
 	if !r.a.Place(0, display.Rect{W: 10, H: 10}, false) {
 		t.Fatal("the avatar never came up behind one that was only readied")
+	}
+}
+
+// A decoder that takes long to be made turns away the keyframe that opened it. The frames after
+// it are no use alone, so another keyframe is asked for, not more often than keyEvery.
+func TestASlowDecoderIsSentAnotherKeyframe(t *testing.T) {
+	r := newRig(t, always())
+	r.connect(t)
+	p := r.peer()
+	r.a.Place(0, display.Rect{W: 300, H: 300}, true)
+	r.scr.slow = 1
+	p.show(rtc.Frame{Key: true})
+	asked := p.keys.Load()
+
+	r.clock.pass(defaults.keyEvery)
+	p.show(rtc.Frame{})
+	if p.keys.Load() != asked+1 {
+		t.Fatalf("%d more keyframes asked for, want 1", p.keys.Load()-asked)
+	}
+	p.show(rtc.Frame{})
+	if p.keys.Load() != asked+1 {
+		t.Error("asked again before keyEvery had passed")
+	}
+	if r.scr.shown != 0 {
+		t.Fatal("the decoder was started without a keyframe")
+	}
+
+	p.show(rtc.Frame{Key: true})
+	p.show(rtc.Frame{})
+	if r.scr.shown != 2 {
+		t.Errorf("%d frames shown after the new keyframe, want 2", r.scr.shown)
+	}
+	if p.keys.Load() != asked+1 {
+		t.Error("asked for a keyframe the decoder no longer needed")
 	}
 }
