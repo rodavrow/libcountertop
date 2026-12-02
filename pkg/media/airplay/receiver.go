@@ -169,7 +169,7 @@ func (r *Receiver) run(ctx context.Context) {
 	}
 }
 
-func (r *Receiver) session(ctx context.Context) error {
+func (r *Receiver) session(ctx context.Context) (err error) {
 	var w, h, sentW, sentH int
 	if r.opts.Size != nil {
 		w, h = r.opts.Size()
@@ -217,8 +217,8 @@ func (r *Receiver) session(ctx context.Context) error {
 		return fmt.Errorf("airplay: %w", err)
 	}
 	defer func() {
-		if err := proc.Wait(); err != nil {
-			slog.Debug("airplay helper exit", "err", err)
+		if exit := proc.Wait(); exit != nil && err != nil {
+			err = fmt.Errorf("%w (%w)", err, exit)
 		}
 	}()
 	live, restart := context.WithCancel(ctx)

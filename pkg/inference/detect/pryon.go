@@ -64,7 +64,6 @@ func (b *pryonBackend) feed(frame []int16) (map[string]float64, bool) {
 		return nil, false
 	}
 	if err := b.client.Push(frame); err != nil {
-		slog.Error("pryon audio failed", "err", err)
 		return nil, false
 	}
 	b.mu.Lock()
