@@ -60,6 +60,10 @@ type Recorder interface {
 type Announcements interface {
 	Animated() bool
 
+	// Avatar reports whether an assistant in avatar mode speaks them through its avatar; when
+	// not, they play on the speaker and are shown without it.
+	Avatar() bool
+
 	// Slot is the assistant the next announcement speaks as. Asking uses the choice up.
 	Slot() int
 }

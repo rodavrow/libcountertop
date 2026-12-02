@@ -198,3 +198,17 @@ func TestAShowBeginningIsPassedToTheAvatars(t *testing.T) {
 	}
 	NewStage(StageDependencies{Wake: plainLook{schema.LookFull}}).Began(1)
 }
+
+func TestAShowKeptOffTheAvatarKeepsItsLookAndLeavesThePictureAlone(t *testing.T) {
+	av := &fakeAvatar{wants: true, up: true, pending: true}
+	s := NewStage(StageDependencies{Wake: plainLook{schema.LookPanel}, Avatar: av})
+	show := replying(1)
+	show.NoAvatar = true
+
+	custom, _ := s.Look(show)
+	s.Above(ui.Rect{W: 10, H: 10}, show)
+
+	if custom || s.AvatarLook(show) || len(av.placed) != 0 || av.primed != 0 {
+		t.Fatalf("custom %v, placed %v, primed %d", custom, av.placed, av.primed)
+	}
+}

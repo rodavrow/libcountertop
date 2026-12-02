@@ -61,6 +61,10 @@ type AssistantDependencies struct {
 	// Announcements switches showing pushed speech as a reply.
 	Announcements Switch
 
+	// AnnouncementAvatar switches speaking announcements through an assistant's avatar; leave it
+	// nil on boards without avatars.
+	AnnouncementAvatar Switch
+
 	// Captions switches showing what was heard and the reply as text.
 	Captions Switch
 }
@@ -175,6 +179,19 @@ func (p *AssistantPages) Page() *shell.Page {
 				acts = append(acts, func(int) {
 					if err := announcements.Set(!on); err != nil {
 						slog.Error("switching animated announcements failed", "err", err)
+					}
+				})
+			}
+			if avatar := p.options.AnnouncementAvatar; avatar != nil {
+				on := avatar.On()
+				rows = append(rows, menu.Row{
+					Label: say.T("assistants.setting.avatar_announcements"),
+					Kind:  menu.Toggle,
+					On:    on,
+				})
+				acts = append(acts, func(int) {
+					if err := avatar.Set(!on); err != nil {
+						slog.Error("switching the avatar for announcements failed", "err", err)
 					}
 				})
 			}

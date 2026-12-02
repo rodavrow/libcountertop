@@ -304,3 +304,77 @@ func TestAFedReplyWithoutARunURLStartsAtTheClip(t *testing.T) {
 		t.Fatalf("avatar spoke %v", av.spoke)
 	}
 }
+
+func TestAnAnnouncementKeptOffTheAvatarPlaysOnTheSpeakerAndLeavesTheSessionAlone(t *testing.T) {
+	a := announcer(t)
+	av := withAvatar(a, 1)
+	a.choice.slot, a.choice.speaker = 1, true
+
+	a.hears(esphome.Announce{PreannounceMediaID: "chime", MediaID: "speech", Text: "Dinner"})
+	a.plays()
+
+	if !slices.Equal(a.fetched, []string{"chime", "speech"}) || len(av.spoke) != 0 {
+		t.Fatalf("speaker played %v, avatar spoke %v", a.fetched, av.spoke)
+	}
+	want := Showing{Phase: Replying, Slot: 1, Reply: "Dinner", NoAvatar: true}
+	if got := a.last(t); got != want {
+		t.Fatalf("shown %+v, want %+v", got, want)
+	}
+
+	a.ends()
+	if got := a.last(t); got != (Showing{Phase: Idle, Slot: 1, NoAvatar: true}) {
+		t.Fatalf("after the announcement: shown %+v, want idle without the avatar", got)
+	}
+	if len(av.woke) != 0 || av.held[1] != 0 {
+		t.Fatalf("the avatar session was woken %v, holds %v", av.woke, av.held)
+	}
+	if !slices.Equal(a.reports, []bool{true}) {
+		t.Fatalf("reports %v", a.reports)
+	}
+}
+
+func TestAConversationAfterAnAnnouncementKeptOffTheAvatarStillBegins(t *testing.T) {
+	a := announcer(t)
+	av := withAvatar(a, 0)
+	a.choice.speaker = true
+
+	a.hears(esphome.Announce{MediaID: "speech", Text: "Ready?", StartConversation: true})
+	a.plays()
+	a.ends()
+
+	if len(av.spoke) != 0 || !slices.Equal(a.followed, []int{0}) {
+		t.Fatalf("avatar spoke %v, listened on %v", av.spoke, a.followed)
+	}
+}
+
+func TestSpeechFromAnotherPlayerKeptOffTheAvatarIsShownWithoutIt(t *testing.T) {
+	a := announcer(t)
+	withAvatar(a, 1)
+	a.choice.slot, a.choice.speaker = 1, true
+
+	a.Spoken(true)
+	a.pump()
+	if got := a.last(t); got != (Showing{Phase: Replying, Slot: 1, NoAvatar: true}) {
+		t.Fatalf("shown %+v, want a reply without the avatar", got)
+	}
+
+	a.Spoken(false)
+	a.pump()
+	if got := a.last(t); got != (Showing{Phase: Idle, Slot: 1, NoAvatar: true}) {
+		t.Fatalf("after the speech: shown %+v, want idle without the avatar", got)
+	}
+}
+
+func TestAWakeWordDuringAnAnnouncementKeptOffTheAvatarEndsItsShowWithoutTheAvatar(t *testing.T) {
+	a := announcer(t)
+	withAvatar(a, 1)
+	a.choice.slot, a.choice.speaker = 1, true
+	a.hears(esphome.Announce{MediaID: "speech", Text: "Dinner"})
+	a.plays()
+
+	a.hush()
+
+	if got := a.last(t); got != (Showing{Phase: Idle, Slot: 1, NoAvatar: true}) {
+		t.Fatalf("after the interruption: shown %+v, want idle without the avatar", got)
+	}
+}

@@ -267,6 +267,7 @@ assistants:
     arbitration_wait:
       _: Arbitrage-wachttijd
       help: Milliseconden wachten op andere apparaten die hetzelfde activeringswoord hoorden, tot 500; 0 antwoordt meteen
+    avatar_announcements: Avatar voor aankondigingen
     buffer:
       _: Antwoordbuffer
       help: Milliseconden gestreamd antwoord vastgehouden voor het afspelen begint, 0 tot 3000

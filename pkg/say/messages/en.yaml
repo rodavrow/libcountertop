@@ -267,6 +267,7 @@ assistants:
     arbitration_wait:
       _: Arbitration wait
       help: Milliseconds to wait for other devices that heard the same wake word, up to 500; 0 answers at once
+    avatar_announcements: Avatar for announcements
     buffer:
       _: Reply buffer
       help: Milliseconds of streamed reply audio held before playback starts, 0 to 3000
