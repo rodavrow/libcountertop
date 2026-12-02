@@ -267,6 +267,7 @@ assistants:
     arbitration_wait:
       _: Chờ điều phối
       help: Số mili giây chờ các thiết bị khác nghe cùng từ đánh thức, tối đa 500; 0 trả lời ngay
+    avatar_announcements: Avatar cho thông báo
     buffer:
       _: Bộ đệm phản hồi
       help: Số mili giây âm thanh trả lời được giữ trước khi phát, từ 0 đến 3000

@@ -3,6 +3,7 @@
 package announcements
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -36,8 +37,14 @@ type Options struct {
 	Read     func() bool
 	Save     func(bool) error
 
-	// Chosen hears an animated announcement's assistant being picked (on) and the choice being
-	// used up, expiring or cleared (off), once each, so its avatar can get ready in time.
+	// ReadAvatar and SaveAvatar hold whether an assistant in avatar mode speaks announcements
+	// through its avatar. Without them announcements stay on the speaker.
+	ReadAvatar func() bool
+	SaveAvatar func(bool) error
+
+	// Chosen hears the assistant of an animated announcement its avatar will speak being picked
+	// (on) and the choice being used up, expiring or cleared (off), once each, so its avatar can
+	// get ready in time.
 	Chosen func(slot int, on bool)
 }
 
@@ -86,7 +93,8 @@ func label(slot int) string { return fmt.Sprintf("Assistant %d", slot+1) }
 
 func (a *Announcements) Name() string { return "announcements" }
 
-// Entities are the Animate announcements switch and the select that names the next speaker.
+// Entities are the Animate announcements and Avatar for announcements switches and the select
+// that names the next speaker.
 func (a *Announcements) Entities() []esphome.Entity {
 	return append(a.controls.Entities(), a.next)
 }
@@ -100,6 +108,31 @@ func (a *Announcements) Set(on bool) error {
 }
 
 func (a *Announcements) Animated() bool { return a.options.Read() }
+
+// Avatar reports whether an assistant in avatar mode speaks announcements through its avatar.
+func (a *Announcements) Avatar() bool {
+	return a.options.ReadAvatar != nil && a.options.ReadAvatar()
+}
+
+func (a *Announcements) saveAvatar(on bool) error {
+	if a.options.SaveAvatar == nil {
+		return errors.New("announcements: the avatar setting has nowhere to be saved")
+	}
+	return a.options.SaveAvatar(on)
+}
+
+// AvatarSwitch is the Avatar for announcements setting, for a settings page.
+type AvatarSwitch struct{ a *Announcements }
+
+func (a *Announcements) AvatarSwitch() AvatarSwitch { return AvatarSwitch{a: a} }
+
+func (s AvatarSwitch) On() bool { return s.a.Avatar() }
+
+func (s AvatarSwitch) Set(on bool) error {
+	err := s.a.saveAvatar(on)
+	s.a.controls.Publish()
+	return err
+}
 
 func (a *Announcements) choose(option string) {
 	slot := 0
@@ -123,7 +156,7 @@ func (a *Announcements) choose(option string) {
 	a.expiry = time.AfterFunc(Kept, a.expire)
 	a.next.Set(label(slot - 1))
 	picked := 0
-	if a.options.Chosen != nil && a.Animated() {
+	if a.options.Chosen != nil && a.Animated() && a.Avatar() {
 		a.told, picked = slot, slot
 	}
 	a.mu.Unlock()
@@ -181,15 +214,23 @@ func (a *Announcements) table() *setting.Controls[schema.Wake] {
 	return &setting.Controls[schema.Wake]{
 		Table:  Table(),
 		Device: a.options.DeviceID,
-		Read:   func() schema.Wake { return schema.Wake{AnimateAnnouncements: a.options.Read()} },
+		Read:   a.read,
 		Save: func(row setting.Setting[schema.Wake], v string) error {
-			at := schema.Wake{AnimateAnnouncements: a.options.Read()}
+			was := a.read()
+			at := was
 			if err := row.Write(&at, v); err != nil {
 				return err
+			}
+			if at.AvatarAnnouncements != was.AvatarAnnouncements {
+				return a.saveAvatar(at.AvatarAnnouncements)
 			}
 			return a.options.Save(at.AnimateAnnouncements)
 		},
 	}
+}
+
+func (a *Announcements) read() schema.Wake {
+	return schema.Wake{AnimateAnnouncements: a.options.Read(), AvatarAnnouncements: a.Avatar()}
 }
 
 func Table() *setting.Table[schema.Wake] {
@@ -204,6 +245,14 @@ func Table() *setting.Table[schema.Wake] {
 					Icon:  "mdi:bullhorn",
 				},
 				func(w *schema.Wake) *bool { return &w.AnimateAnnouncements },
+			),
+			setting.Flag(
+				setting.Setting[schema.Wake]{
+					Name:  "avatar_announcements",
+					Group: Group,
+					Icon:  "mdi:account-box",
+				},
+				func(w *schema.Wake) *bool { return &w.AvatarAnnouncements },
 			),
 		},
 		setting.Messages{Text: say.T, Missing: say.Missing},

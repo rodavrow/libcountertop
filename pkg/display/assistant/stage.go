@@ -170,7 +170,7 @@ func (s *Stage) avatarUp(show Showing) bool {
 	if a == nil {
 		return false
 	}
-	if _, ok := stageOf(show.Phase); !ok || !a.Wants(show.Slot) {
+	if !s.avatars(show) {
 		return false
 	}
 	return a.Showing(show.Slot)
@@ -182,10 +182,18 @@ func (s *Stage) avatarPending(show Showing) bool {
 	if a == nil {
 		return false
 	}
-	if _, ok := stageOf(show.Phase); !ok || !a.Wants(show.Slot) {
+	if !s.avatars(show) {
 		return false
 	}
 	return a.Pending(show.Slot)
+}
+
+// avatars reports whether show is one its wake word's avatar takes part in.
+func (s *Stage) avatars(show Showing) bool {
+	if _, ok := stageOf(show.Phase); !ok || show.NoAvatar {
+		return false
+	}
+	return s.deps.Avatar.Wants(show.Slot)
 }
 
 // avatar puts the avatar's picture where the look would be, in place of the GPU visual. While

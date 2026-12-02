@@ -82,6 +82,7 @@ type event struct {
 	announcement *announcement
 	on           bool
 	stopped      bool
+	speaker      bool
 }
 
 type Conversation struct {
@@ -138,6 +139,8 @@ type Conversation struct {
 	waiting    *announcement
 	voiced     bool
 	voicedSlot int
+	// voicedSpeaker keeps the speech another player voices off its assistant's avatar.
+	voicedSpeaker bool
 	// announcingNow mirrors announcing != nil for readers off the conversation's goroutine.
 	announcingNow atomic.Bool
 
@@ -332,7 +335,7 @@ func (c *Conversation) dispatch(e event) {
 		c.announced(e.replyID, e.stopped)
 
 	case evSpoken:
-		c.spoken(e.on, e.slot)
+		c.spoken(e.on, e.slot, e.speaker)
 
 	case evStart:
 		c.start(nextTurn{slot: e.slot, heard: e.at, woke: e.woke})

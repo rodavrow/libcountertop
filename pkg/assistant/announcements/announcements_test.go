@@ -15,10 +15,13 @@ func (c *clock) now() time.Time { return c.at }
 func fixture(on bool) (*Announcements, *clock, *bool) {
 	saved := on
 	c := &clock{at: time.Unix(1_800_000_000, 0)}
+	avatar := true
 	a := New(Options{
-		Slots: 2,
-		Read:  func() bool { return saved },
-		Save:  func(v bool) error { saved = v; return nil },
+		Slots:      2,
+		Read:       func() bool { return saved },
+		Save:       func(v bool) error { saved = v; return nil },
+		ReadAvatar: func() bool { return avatar },
+		SaveAvatar: func(v bool) error { avatar = v; return nil },
 	})
 	a.now = c.now
 	return a, c, &saved
@@ -133,8 +136,8 @@ func TestTheSwitchReadsAndSavesTheSetting(t *testing.T) {
 	a, _, saved := fixture(true)
 
 	entities := a.Entities()
-	if len(entities) != 2 || entities[1] != esphome.Entity(a.next) {
-		t.Fatalf("entities %+v, want the switch and the select", entities)
+	if len(entities) != 3 || entities[2] != esphome.Entity(a.next) {
+		t.Fatalf("entities %+v, want the switches and the select", entities)
 	}
 	sw, ok := entities[0].(*esphome.Switch)
 	if !ok || sw.ObjectID != "assistants_animate_announcements" || !sw.Get() {
@@ -208,5 +211,49 @@ func TestAChoiceWithAnimationOffIsNotTold(t *testing.T) {
 
 	if len(*heard) != 0 {
 		t.Fatalf("told %v with animation off", *heard)
+	}
+}
+
+func TestTheAvatarSwitchReadsAndSavesItsOwnSetting(t *testing.T) {
+	a, _, animate := fixture(true)
+
+	sw, ok := a.Entities()[1].(*esphome.Switch)
+	if !ok || sw.ObjectID != "assistants_avatar_announcements" || !sw.Get() {
+		t.Fatalf("entity %+v, want the avatar switch, on", a.Entities()[1])
+	}
+
+	sw.OnCommand(false)
+	if a.Avatar() || a.AvatarSwitch().On() || !*animate {
+		t.Fatalf("avatar %v, animate %v after switching the avatar off", a.Avatar(), *animate)
+	}
+	if err := a.AvatarSwitch().Set(true); err != nil || !a.Avatar() || !sw.Get() {
+		t.Fatalf("Set(true): avatar %v, switch %v, err %v", a.Avatar(), sw.Get(), err)
+	}
+}
+
+func TestAnAppThatDoesNotWireTheAvatarSettingKeepsAnnouncementsOffIt(t *testing.T) {
+	a := New(Options{Slots: 2, Read: func() bool { return true }})
+
+	if a.Avatar() {
+		t.Fatal("announcements go to the avatar with no setting behind the switch")
+	}
+	if err := a.AvatarSwitch().Set(true); err == nil {
+		t.Fatal("switching it on with nowhere to save reported success")
+	}
+}
+
+func TestAChoiceDoesNotOpenTheAvatarWhenAnnouncementsStayOffIt(t *testing.T) {
+	a, _, heard := listening(true)
+	if err := a.AvatarSwitch().Set(false); err != nil {
+		t.Fatal(err)
+	}
+
+	choose(a, "Assistant 2")
+	if got := a.Slot(); got != 1 {
+		t.Fatalf("slot %d, want the chosen assistant", got)
+	}
+
+	if len(*heard) != 0 {
+		t.Fatalf("told %v, want nothing", *heard)
 	}
 }

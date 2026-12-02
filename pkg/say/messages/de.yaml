@@ -267,6 +267,7 @@ assistants:
     arbitration_wait:
       _: Arbitrierungswartezeit
       help: Millisekunden Wartezeit auf andere Geräte, die dasselbe Aktivierungswort gehört haben, bis 500; 0 antwortet sofort
+    avatar_announcements: Avatar für Ansagen
     buffer:
       _: Antwortpuffer
       help: Millisekunden gestreamter Antwort, die vor der Wiedergabe gepuffert werden, 0 bis 3000

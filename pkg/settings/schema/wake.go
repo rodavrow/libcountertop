@@ -15,6 +15,10 @@ type Wake struct {
 	// An announcement Home Assistant pushes is shown as a reply.
 	AnimateAnnouncements bool `json:"animate_announcements"`
 
+	// An announcement for an assistant in avatar mode is spoken by its avatar rather than on the
+	// speaker.
+	AvatarAnnouncements bool `json:"avatar_announcements"`
+
 	// What an assistant heard and replies is shown as text.
 	ShowCaptions bool `json:"show_captions"`
 }

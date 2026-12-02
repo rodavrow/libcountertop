@@ -15,6 +15,9 @@ type announcement struct {
 	id    uint64
 	slot  int
 	shown bool
+
+	// speaker keeps it off its assistant's avatar.
+	speaker bool
 }
 
 func (t *Conversation) announce(a esphome.Announce) {
@@ -24,7 +27,11 @@ func (t *Conversation) announce(a esphome.Announce) {
 	}
 	slog.Info("announce", "text", a.Text, "start_conversation", a.StartConversation)
 
-	an := &announcement{Announce: a, slot: t.announceSlot()}
+	an := &announcement{
+		Announce: a,
+		slot:     t.announceSlot(),
+		speaker:  !t.options.Announcements.Avatar(),
+	}
 	if !t.offer(event{kind: evAnnounce, announcement: an}) {
 		t.report(false)
 	}
@@ -80,7 +87,8 @@ func (c *Conversation) Spoken(on bool) {
 	if !c.animated() {
 		return
 	}
-	c.post(event{kind: evSpoken, on: true, slot: c.announceSlot()})
+	speaker := !c.options.Announcements.Avatar()
+	c.post(event{kind: evSpoken, on: true, slot: c.announceSlot(), speaker: speaker})
 }
 
 // settle plays the announcement that waited for the turn to end.
@@ -101,8 +109,12 @@ func (c *Conversation) say(an *announcement) {
 	c.announcingNow.Store(true)
 
 	c.player.Sounding(true)
-	if c.options.Avatar != nil {
-		c.options.Avatar.Wake(an.slot)
+	avatar := c.options.Avatar
+	if an.speaker {
+		avatar = nil
+	}
+	if avatar != nil {
+		avatar.Wake(an.slot)
 	}
 	claim := c.sound.Claim("announce", func(ctx context.Context, _ Speaker) error {
 		if an.PreannounceMediaID != "" {
@@ -113,15 +125,17 @@ func (c *Conversation) say(an *announcement) {
 		if an.MediaID == "" {
 			return nil
 		}
-		return c.voice(ctx, an.slot, an.MediaID, func() {
-			c.post(event{kind: evAnnouncing, replyID: id})
-		})
+		started := func() { c.post(event{kind: evAnnouncing, replyID: id}) }
+		if an.speaker {
+			return c.play(ctx, an.MediaID, started)
+		}
+		return c.voice(ctx, an.slot, an.MediaID, started)
 	})
 
 	c.spawn("announce", func() {
 		<-claim.Done()
-		if c.options.Avatar != nil {
-			c.options.Avatar.Rest(an.slot)
+		if avatar != nil {
+			avatar.Rest(an.slot)
 		}
 
 		if err := claim.Err(); err != nil {
@@ -138,7 +152,7 @@ func (c *Conversation) announcingShown(id uint64) {
 		return
 	}
 	an.shown = true
-	c.showReply(an.slot, an.Text)
+	c.showReply(an.slot, an.Text, an.speaker)
 }
 
 func (c *Conversation) announced(id uint64, stopped bool) {
@@ -150,7 +164,7 @@ func (c *Conversation) announced(id uint64, stopped bool) {
 	c.announcingNow.Store(false)
 	c.player.Sounding(false)
 	if an.shown && c.phase == phaseIdle && !c.voiced {
-		c.unshow(an.slot)
+		c.unshow(an.slot, an.speaker)
 	}
 
 	if an.StartConversation && !stopped {
@@ -158,33 +172,36 @@ func (c *Conversation) announced(id uint64, stopped bool) {
 	}
 }
 
-func (c *Conversation) spoken(on bool, slot int) {
+func (c *Conversation) spoken(on bool, slot int, speaker bool) {
 	if !on {
 		if !c.voiced {
 			return
 		}
 		c.voiced = false
 		if c.phase == phaseIdle && !c.announcementShown() {
-			c.unshow(c.voicedSlot)
+			c.unshow(c.voicedSlot, c.voicedSpeaker)
 		}
 		return
 	}
 	if c.phase != phaseIdle || c.pending != nil || c.announcing != nil {
 		return
 	}
-	c.voiced, c.voicedSlot = true, slot
-	c.showReply(slot, "")
+	c.voiced, c.voicedSlot, c.voicedSpeaker = true, slot, speaker
+	c.showReply(slot, "", speaker)
 }
 
 // unshow ends an announcement's show as the assistant that spoke it. The last turn's assistant
 // may be another one, whose look or avatar would otherwise come up as the announcement leaves.
-func (c *Conversation) unshow(slot int) {
-	c.options.Presentation.Show(Showing{Phase: c.phase, Slot: slot})
+func (c *Conversation) unshow(slot int, speaker bool) {
+	c.options.Presentation.Show(Showing{Phase: c.phase, Slot: slot, NoAvatar: speaker})
 	c.options.Presentation.Phase(slot, c.phase)
 }
 
-func (c *Conversation) showReply(slot int, text string) {
-	c.options.Presentation.Show(Showing{Phase: phaseReplying, Slot: slot, Reply: text})
+// showReply shows an announcement as slot's reply; speaker keeps its avatar out of the show.
+func (c *Conversation) showReply(slot int, text string, speaker bool) {
+	c.options.Presentation.Show(
+		Showing{Phase: phaseReplying, Slot: slot, Reply: text, NoAvatar: speaker},
+	)
 	c.options.Presentation.Phase(slot, phaseReplying)
 }
 
@@ -205,15 +222,15 @@ func (c *Conversation) hush() {
 // drop forgets the announcement being played; whoever stopped its sound calls it.
 func (c *Conversation) drop() {
 	shown := c.announcementShown()
-	slot := c.voicedSlot
+	slot, speaker := c.voicedSlot, c.voicedSpeaker
 	if c.announcing != nil {
 		c.player.Sounding(false)
-		slot = c.announcing.slot
+		slot, speaker = c.announcing.slot, c.announcing.speaker
 	}
 	c.announcing, c.voiced = nil, false
 	c.announcingNow.Store(false)
 	if shown && c.phase == phaseIdle {
-		c.unshow(slot)
+		c.unshow(slot, speaker)
 	}
 }
 

@@ -122,11 +122,14 @@ func (s *wakeSection) Update(fn func(*schema.Wake)) error { fn(&s.wake); return 
 
 type fakeAnnouncements struct {
 	animated bool
-	slot     int
-	asked    int
+	// speaker keeps announcements off the avatar.
+	speaker bool
+	slot    int
+	asked   int
 }
 
 func (a *fakeAnnouncements) Animated() bool { return a.animated }
+func (a *fakeAnnouncements) Avatar() bool   { return !a.speaker }
 func (a *fakeAnnouncements) Slot() int {
 	a.asked++
 	slot := a.slot

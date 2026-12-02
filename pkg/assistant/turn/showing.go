@@ -27,4 +27,8 @@ type Showing struct {
 
 	Said  string
 	Reply string
+
+	// NoAvatar keeps the assistant's avatar out of the show: an announcement spoken on the
+	// speaker, which leaves the avatar and its session as they are.
+	NoAvatar bool
 }

@@ -436,6 +436,11 @@ func (w AnnouncementsWriter) Animate(on bool) error {
 	return w.s.Update(func(c *Wake) { c.AnimateAnnouncements = on })
 }
 
+// Avatar sets whether an assistant in avatar mode speaks announcements through its avatar.
+func (w AnnouncementsWriter) Avatar(on bool) error {
+	return w.s.Update(func(c *Wake) { c.AvatarAnnouncements = on })
+}
+
 type CaptionsWriter struct{ s storage.Section[Wake] }
 
 func NewCaptionsWriter(s storage.Section[Wake]) CaptionsWriter { return CaptionsWriter{s: s} }

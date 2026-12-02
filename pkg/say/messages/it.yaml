@@ -267,6 +267,7 @@ assistants:
     arbitration_wait:
       _: Attesa arbitraggio
       help: Millisecondi di attesa per altri dispositivi che hanno sentito la stessa parola, fino a 500; 0 risponde subito
+    avatar_announcements: Avatar per gli annunci
     buffer:
       _: Buffer risposta
       help: Millisecondi di audio della risposta trattenuti prima di iniziare la riproduzione, da 0 a 3000
