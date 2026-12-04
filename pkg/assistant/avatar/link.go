@@ -47,6 +47,7 @@ type dialer func(
 type screen interface {
 	Show(rtc.Frame)
 	Place(display.Rect, int)
+	Cover(bool)
 	Hide()
 	Delay(time.Duration)
 	Refused() bool
@@ -535,8 +536,9 @@ func (l *link) readyLocked(busy bool) bool {
 	return !busy && !l.stalled && l.state == Connected && l.cfg.Ready()
 }
 
-// place shows the primed picture in box at depth z; false while there is none yet.
-func (l *link) place(box display.Rect, z int, busy bool) bool {
+// place shows the primed picture in box at depth z, covering the box when cover is set and whole
+// inside it otherwise; false while there is none yet.
+func (l *link) place(box display.Rect, z int, cover, busy bool) bool {
 	if !l.prime(busy) {
 		return false
 	}
@@ -547,6 +549,7 @@ func (l *link) place(box display.Rect, z int, busy bool) bool {
 	}
 	l.visible = true
 	l.next, l.nextUntil = -1, time.Time{}
+	l.scr.Cover(cover)
 	l.scr.Place(box, z)
 	l.mu.Unlock()
 	// Now that this picture is up, the avatar that was on screen goes.

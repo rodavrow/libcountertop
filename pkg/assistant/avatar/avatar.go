@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/pion/webrtc/v4"
+	esphome "github.com/ygelfand/go-esphome-device"
 
 	"github.com/ygelfand/libcountertop/pkg/assistant/turn"
 	"github.com/ygelfand/libcountertop/pkg/display/callvideo"
@@ -119,6 +120,7 @@ type Avatars struct {
 	changed   chan struct{}
 
 	hold hold
+	fill *esphome.Switch
 
 	// HeldChanged fires when the avatar held between announcements changes or is let go, so the
 	// screen redraws at once rather than at its next tick.
@@ -177,6 +179,7 @@ func New(o Options) *Avatars {
 		a.ents = append(a.ents, a.newEntities(n))
 	}
 	a.newHold()
+	a.newFill()
 	a.published = a.show
 	return a
 }
@@ -323,7 +326,7 @@ func (a *Avatars) Place(slot int, box display.Rect, above bool) bool {
 	if above {
 		z = a.o.ZAbove
 	}
-	return a.links[slot].place(box, z, a.busy())
+	return a.links[slot].place(box, z, !above && a.o.Read().AvatarFill, a.busy())
 }
 
 // Speak has slot's avatar say the clip at url, playing its voice into sink, and returns once it

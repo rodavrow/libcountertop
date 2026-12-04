@@ -576,6 +576,12 @@ func (w WakeWriter) AvatarConnection(v AvatarConnection) error {
 	return w.word(func(word *WakeWord) { word.Avatar.Connection = v })
 }
 
+// AvatarFill saves whether an avatar across the screen covers it; it is the device's, not a wake
+// word's.
+func (w WakeWriter) AvatarFill(on bool) error {
+	return w.s.Update(func(c *Wake) { c.AvatarFill = on })
+}
+
 func (w WakeWriter) Apply(f func(*WakeWord)) error { return w.word(f) }
 
 func (w WakeWriter) word(f func(*WakeWord)) error {

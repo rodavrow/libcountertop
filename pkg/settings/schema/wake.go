@@ -19,6 +19,10 @@ type Wake struct {
 	// speaker.
 	AvatarAnnouncements bool `json:"avatar_announcements"`
 
+	// An avatar shown across the screen is scaled to cover it, cropping what falls outside, rather
+	// than kept whole with strips beside it.
+	AvatarFill bool `json:"avatar_fill"`
+
 	// What an assistant heard and replies is shown as text.
 	ShowCaptions bool `json:"show_captions"`
 }

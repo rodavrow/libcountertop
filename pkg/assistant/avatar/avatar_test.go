@@ -26,6 +26,8 @@ import (
 type memory struct {
 	mu   sync.Mutex
 	wake schema.Wake
+	// fail is the error every save meets.
+	fail error
 }
 
 func (m *memory) Read() schema.Wake {
@@ -37,6 +39,9 @@ func (m *memory) Read() schema.Wake {
 func (m *memory) Update(change func(*schema.Wake)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.fail != nil {
+		return m.fail
+	}
 	change(&m.wake)
 	return nil
 }
@@ -67,6 +72,7 @@ type fakeScreen struct {
 	z       int
 	closed  bool
 	slot    int
+	cover   bool
 	// blockedBy is a stream whose decoder must close before this one's can open.
 	blockedBy *fakeScreen
 	failed    error

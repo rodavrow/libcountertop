@@ -39,7 +39,9 @@ func (a *Avatars) newHold() {
 
 // DeviceEntities are the avatar entities of the whole device, for its main device rather than
 // a wake word's sub-device.
-func (a *Avatars) DeviceEntities() []esphome.Entity { return []esphome.Entity{a.hold.sw} }
+func (a *Avatars) DeviceEntities() []esphome.Entity {
+	return []esphome.Entity{a.hold.sw, a.fill}
+}
 
 func (a *Avatars) setHold(on bool) {
 	h := &a.hold
