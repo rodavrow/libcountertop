@@ -569,9 +569,9 @@ func (l *Link) watch(t *webrtc.TrackRemote) {
 
 func follow(t *webrtc.TrackRemote, pc *webrtc.PeerConnection, count *counters, show func(Frame)) {
 	sb := samplebuilder.New(videoLate, &codecs.H264Packet{}, videoClock)
-	var first uint32
+	var clock stamps
 	var asked time.Time
-	started, broken := false, true
+	broken := true
 	ask := func() {
 		if time.Since(asked) < keyEvery {
 			return
@@ -605,11 +605,7 @@ func follow(t *webrtc.TrackRemote, pc *webrtc.PeerConnection, count *counters, s
 				continue
 			}
 			broken = false
-			if !started {
-				first, started = s.PacketTimestamp, true
-			}
-			pts := time.Duration(s.PacketTimestamp-first) * time.Second / videoClock
-			show(Frame{Data: s.Data, PTS: pts, Key: key})
+			show(Frame{Data: s.Data, PTS: clock.at(s.PacketTimestamp), Key: key})
 		}
 	}
 }
