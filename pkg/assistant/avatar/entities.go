@@ -167,6 +167,7 @@ func (a *Avatars) Restore(words []schema.WakeWord) {
 		e.connection.Set(saved.Connection.Label())
 		e.fed.Set(saved.Fed)
 	}
+	a.fill.Set(a.o.Read().AvatarFill)
 	a.poke()
 }
 

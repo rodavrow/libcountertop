@@ -255,6 +255,8 @@ var Shared = Coverage{
 		"Wake.ArbitrationOffset":    "assistants.arbitration_offset",
 	},
 	ByHand: map[string]string{
+		"Wake.AvatarFill": "the Avatar fill screen switch in Home Assistant",
+
 		"StreamHub.Bouquet": "the bouquet last opened on the Satellite TV app",
 		"StreamHub.Channel": "the channel last watched on the Satellite TV app",
 

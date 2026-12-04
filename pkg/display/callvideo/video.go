@@ -116,7 +116,10 @@ type layer struct {
 	broken  func()
 	lag     time.Duration
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// cover scales the picture to cover its box, cropping what falls outside, rather than
+	// keeping it whole inside the box.
+	cover   bool
 	zoom    display.Zoom
 	open    bool
 	shown   bool
@@ -253,11 +256,19 @@ func (l *layer) place(c *surface.Client) {
 	o := l.display.Orientation()
 	fw, fh := l.display.Native()
 	vw, vh := o.Size(fw, fh)
-	at := l.zoom.Apply(fit(l.box(vw, vh), l.size.Width, l.size.Height))
+	at := l.zoom.Apply(l.fitted(vw, vh))
 	x, y, m, _ := o.Place(fw, fh, at, l.size.Width, l.size.Height)
 	if err := c.VideoPlace(l.id, x, y, m, l.z, !l.hidden); err != nil {
 		slog.Debug("call video place", "layer", l.id, "err", err)
 	}
+}
+
+// fitted is where the picture goes on a screen of vw by vh, before any zoom.
+func (l *layer) fitted(vw, vh int) display.Rect {
+	if l.cover {
+		return cover(l.box(vw, vh), l.size.Width, l.size.Height)
+	}
+	return fit(l.box(vw, vh), l.size.Width, l.size.Height)
 }
 
 func (l *layer) reorient() {
@@ -318,6 +329,15 @@ func feed(c *surface.Client, id uint32, f rtc.Frame) (surface.Played, error) {
 func fit(box display.Rect, w, h int) display.Rect {
 	dw, dh := box.W, box.W*h/max(1, w)
 	if dh > box.H {
+		dw, dh = box.H*w/max(1, h), box.H
+	}
+	return display.Rect{X: box.X + (box.W-dw)/2, Y: box.Y + (box.H-dh)/2, W: dw, H: dh}
+}
+
+// cover is the smallest centred rectangle of the picture's shape that covers box.
+func cover(box display.Rect, w, h int) display.Rect {
+	dw, dh := box.W, box.W*h/max(1, w)
+	if dh < box.H {
 		dw, dh = box.H*w/max(1, h), box.H
 	}
 	return display.Rect{X: box.X + (box.W-dw)/2, Y: box.Y + (box.H-dh)/2, W: dw, H: dh}

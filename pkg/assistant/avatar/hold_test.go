@@ -50,8 +50,8 @@ func TestTheHoldSwitchIsOnTheMainDeviceAndStartsOff(t *testing.T) {
 
 	ents := r.a.DeviceEntities()
 
-	if len(ents) != 1 {
-		t.Fatalf("%d device entities, want 1", len(ents))
+	if len(ents) != 2 {
+		t.Fatalf("%d device entities, want 2", len(ents))
 	}
 	b := baseOf(ents[0])
 	if b.Name != "Avatar hold" || b.ObjectID != "avatar_hold" || b.DeviceID != 0 {

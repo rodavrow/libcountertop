@@ -45,3 +45,59 @@ func TestHidingAStreamKeepsItsPlace(t *testing.T) {
 		t.Error("placing the stream again leaves it hidden")
 	}
 }
+
+func TestACoveringStreamFillsItsBoxAndCropsTheOverflowEvenly(t *testing.T) {
+	s := NewStream(noHelper{}, surface.AVC, 950, 1)
+	s.l.size = Size{Width: 1280, Height: 720}
+	box := display.Rect{W: 1280, H: 800}
+	s.Cover(true)
+
+	s.Place(box, 1)
+
+	got, _ := s.Fitted(1280, 800)
+	if want := (display.Rect{X: -71, Y: 0, W: 1422, H: 800}); got != want {
+		t.Errorf("covering stream at %+v, want %+v", got, want)
+	}
+}
+
+func TestACoveringStreamCropsATallPictureAboveAndBelow(t *testing.T) {
+	s := NewStream(noHelper{}, surface.AVC, 950, 1)
+	s.l.size = Size{Width: 720, Height: 1280}
+	box := display.Rect{X: 10, Y: 20, W: 800, H: 1280}
+	s.Cover(true)
+
+	s.Place(box, 1)
+
+	got, _ := s.Fitted(800, 1280)
+	if want := (display.Rect{X: 10, Y: -51, W: 800, H: 1422}); got != want {
+		t.Errorf("covering stream at %+v, want %+v", got, want)
+	}
+}
+
+func TestAStreamOfTheBoxShapeIsPlacedTheSameCoveringOrNot(t *testing.T) {
+	s := NewStream(noHelper{}, surface.AVC, 950, 1)
+	s.l.size = Size{Width: 640, Height: 400}
+	box := display.Rect{W: 1280, H: 800}
+	s.Cover(true)
+
+	s.Place(box, 1)
+
+	if got, _ := s.Fitted(1280, 800); got != box {
+		t.Errorf("covering stream at %+v, want %+v", got, box)
+	}
+}
+
+func TestTurningCoverOffFitsTheStreamInsideItsBoxAgain(t *testing.T) {
+	s := NewStream(noHelper{}, surface.AVC, 950, 1)
+	s.l.size = Size{Width: 1280, Height: 720}
+	box := display.Rect{W: 1280, H: 800}
+	s.Cover(true)
+	s.Place(box, 1)
+
+	s.Cover(false)
+
+	got, _ := s.Fitted(1280, 800)
+	if want := (display.Rect{X: 0, Y: 40, W: 1280, H: 720}); got != want {
+		t.Errorf("fitted stream at %+v, want %+v", got, want)
+	}
+}

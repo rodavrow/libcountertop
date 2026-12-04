@@ -59,6 +59,21 @@ func (s *Stream) Place(box display.Rect, z int) {
 	s.l.update(sz, false)
 }
 
+// Cover scales the picture until it covers its box, centred, with what falls outside the box left
+// to be cropped by the screen's edge; off keeps the whole picture inside the box. Only a box that
+// spans the screen crops cleanly.
+func (s *Stream) Cover(on bool) {
+	s.l.mu.Lock()
+	defer s.l.mu.Unlock()
+	if s.l.cover == on {
+		return
+	}
+	s.l.cover = on
+	if c := s.l.display.Helper(); c != nil && s.l.shown {
+		s.l.place(c)
+	}
+}
+
 // Delay shows each frame d after it arrives instead of the usual lag, to wait for audio that
 // takes a longer path to the speaker.
 func (s *Stream) Delay(d time.Duration) {
@@ -84,7 +99,7 @@ func (s *Stream) Fitted(vw, vh int) (display.Rect, bool) {
 	if s.l.size.Width == 0 || s.l.size.Height == 0 {
 		return display.Rect{}, false
 	}
-	return fit(s.l.box(vw, vh), s.l.size.Width, s.l.size.Height), true
+	return s.l.fitted(vw, vh), true
 }
 
 func (s *Stream) Zoom(z display.Zoom) {
