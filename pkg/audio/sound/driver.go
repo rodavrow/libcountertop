@@ -19,7 +19,7 @@ type Player interface {
 }
 
 type Background interface {
-	Stand(down bool)
+	Hold(h background.Hold)
 }
 
 type Driver[P Player] struct {
@@ -30,7 +30,8 @@ type Driver[P Player] struct {
 	bg  Background
 	arb *background.Arbiter
 
-	yielded bool
+	settling sync.Mutex
+	held     background.Hold
 }
 
 func NewDriver[P Player](p P) *Driver[P] { return &Driver[P]{p: p} }
@@ -57,8 +58,20 @@ func (d *Driver[P]) Backgrounds() *background.Arbiter {
 }
 
 func (d *Driver[P]) Claim(name string, play func(ctx context.Context, p P) error) *Claim {
+	return d.claim(name, background.Exclusive, play)
+}
+
+func (d *Driver[P]) Announce(play func(ctx context.Context, p P) error) *Claim {
+	return d.claim("announce", background.Shared, play)
+}
+
+func (d *Driver[P]) claim(
+	name string,
+	hold background.Hold,
+	play func(ctx context.Context, p P) error,
+) *Claim {
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &Claim{name: name, cancel: cancel, done: make(chan struct{})}
+	c := &Claim{name: name, hold: hold, cancel: cancel, done: make(chan struct{})}
 
 	d.mu.Lock()
 	previous := d.now
@@ -74,7 +87,6 @@ func (d *Driver[P]) Claim(name string, play func(ctx context.Context, p P) error
 
 		if err := play(ctx, d.p); err != nil {
 			c.fail(err)
-			return
 		}
 		c.mark(d.await(ctx))
 	}()
@@ -133,20 +145,22 @@ func (d *Driver[P]) release(c *Claim) {
 }
 
 func (d *Driver[P]) settle() {
+	d.settling.Lock()
+	defer d.settling.Unlock()
+
 	d.mu.Lock()
-	want := d.now != nil
-	if want == d.yielded {
-		d.mu.Unlock()
-		return
+	want := background.Free
+	if d.now != nil {
+		want = d.now.hold
 	}
-	d.yielded = want
 	bg := d.bg
 	d.mu.Unlock()
 
-	if bg == nil {
+	if bg == nil || want == d.held {
 		return
 	}
-	bg.Stand(want)
+	d.held = want
+	bg.Hold(want)
 }
 
 func (d *Driver[P]) await(ctx context.Context) time.Time {

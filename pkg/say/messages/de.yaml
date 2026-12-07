@@ -849,6 +849,7 @@ dashboard:
 datetime:
   title: Datum & Uhrzeit
 debug:
+  clocks: Uhren
   fps:
     _: Bildratenlimit für Visualisierungen
     value: '{{.N}} fps'

@@ -9,6 +9,7 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/display/dashboard"
 	"github.com/ygelfand/libcountertop/pkg/display/idleview"
 	"github.com/ygelfand/libcountertop/pkg/display/photoframe"
+	"github.com/ygelfand/libcountertop/pkg/display/settings"
 	"github.com/ygelfand/libcountertop/pkg/display/theme"
 	"github.com/ygelfand/libcountertop/pkg/display/ui"
 	"github.com/ygelfand/libcountertop/pkg/display/visual"
@@ -159,6 +160,27 @@ func (a *App) idle(w *gogui.Window, v *idleview.View) gogui.View {
 		Content: layers,
 		OnClick: wake,
 	})
+}
+
+func (a *App) clockPreviewScreen(v *settings.ClockPreview) *Screen {
+	return &Screen{
+		Clear: true,
+		View:  v,
+		Build: func(w *gogui.Window) gogui.View {
+			vw, vh := w.WindowSize()
+			return gogui.Column(gogui.ContainerCfg{
+				ID:      "clock-preview",
+				Sizing:  gogui.FillFill,
+				Padding: gogui.NoPadding,
+				Content: []gogui.View{v.Look.View(w, float32(vw), float32(vh))},
+				OnClick: func(e gogui.EventCtx) {
+					a.o.Shell.Remove(v)
+					e.Consume()
+					e.Window.InvalidateLayout()
+				},
+			})
+		},
+	}
 }
 
 func (a *App) visualScreen(v *visualview.View) *Screen {

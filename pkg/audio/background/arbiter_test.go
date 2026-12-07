@@ -103,7 +103,7 @@ func TestTheHoldWinsOverAHandover(t *testing.T) {
 	group, track := &producer{}, &producer{}
 	a.Took(group)
 
-	a.Stand(true)
+	a.Hold(Exclusive)
 	if !group.held() {
 		t.Fatal("the group ignored the speaker being taken")
 	}
@@ -113,7 +113,7 @@ func TestTheHoldWinsOverAHandover(t *testing.T) {
 		t.Error("a track that started while the speaker was held began playing")
 	}
 
-	a.Stand(false)
+	a.Hold(Free)
 	if track.held() {
 		t.Error("the track never started: still standing down after the hold ended")
 	}
@@ -125,12 +125,12 @@ func TestDuckingReachesTheOnesWaiting(t *testing.T) {
 	a.Took(group)
 	a.Took(track)
 
-	a.Duck(true)
+	release := a.Duck()
 	if !group.quiet() || !track.quiet() {
 		t.Error("ducking a turn missed a producer")
 	}
 
-	a.Duck(false)
+	release()
 	if group.quiet() || track.quiet() {
 		t.Error("the turn ended and something stayed quiet")
 	}
@@ -142,7 +142,7 @@ func TestOnlyTheProducerBeingHeardRescalesWhatIsQueued(t *testing.T) {
 	a.Took(group)
 	a.Took(track)
 
-	a.Duck(true)
+	a.Duck()
 
 	if got := track.requeued(); got != 1 {
 		t.Errorf("the audible producer requeued %d times, want 1", got)
@@ -157,9 +157,9 @@ func TestNothingIsRescaledWhenTheTurnEnds(t *testing.T) {
 	track := &producer{}
 	a.Took(track)
 
-	a.Duck(true)
+	release := a.Duck()
 	before := track.requeued()
-	a.Duck(false)
+	release()
 
 	if got := track.requeued(); got != before {
 		t.Errorf("unducking requeued: %d then %d", before, got)
@@ -168,7 +168,7 @@ func TestNothingIsRescaledWhenTheTurnEnds(t *testing.T) {
 
 func TestAProducerStartingMidTurnArrivesQuiet(t *testing.T) {
 	a := &Arbiter{}
-	a.Duck(true)
+	a.Duck()
 
 	track := &producer{}
 	a.Took(track)
@@ -196,7 +196,7 @@ func TestAResumingTrackRetakingTheSpeakerIsNotHeldTwice(t *testing.T) {
 	track := &producer{}
 	a.Took(track)
 
-	a.Stand(true)
+	a.Hold(Exclusive)
 	if !track.held() {
 		t.Fatal("the track ignored the speaker being taken")
 	}
@@ -206,7 +206,7 @@ func TestAResumingTrackRetakingTheSpeakerIsNotHeldTwice(t *testing.T) {
 		t.Error("a track must stay stood down while the speaker is held")
 	}
 
-	a.Stand(false)
+	a.Hold(Free)
 	if track.held() {
 		t.Error("the track never came back: still standing down after the hold ended")
 	}
@@ -217,7 +217,7 @@ func TestARetakeAfterGivingBackDuringAHoldIsNotHeldTwice(t *testing.T) {
 	track := &producer{}
 	a.Took(track)
 
-	a.Stand(true)
+	a.Hold(Exclusive)
 	if !track.held() {
 		t.Fatal("the track ignored the speaker being taken")
 	}
@@ -228,7 +228,7 @@ func TestARetakeAfterGivingBackDuringAHoldIsNotHeldTwice(t *testing.T) {
 		t.Error("a track must stay stood down while the speaker is held")
 	}
 
-	a.Stand(false)
+	a.Hold(Free)
 	if track.held() {
 		t.Error("the track never came back: still standing down after the hold ended")
 	}
@@ -264,11 +264,11 @@ func TestTheQueueBelongsToWhateverIsBeingHeard(t *testing.T) {
 		t.Error("the only producer does not own the queue it is filling")
 	}
 
-	a.Stand(true)
+	a.Hold(Exclusive)
 	if a.Owns(track) {
 		t.Error("the queue is not the producer's while the speaker is held")
 	}
-	a.Stand(false)
+	a.Hold(Free)
 
 	a.Took(spin)
 	if a.Owns(track) {

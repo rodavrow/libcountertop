@@ -47,6 +47,7 @@ func (c *fakeClaim) end(stopped bool) {
 type fakeSound struct {
 	claims   []*fakeClaim
 	silenced int
+	shared   int
 }
 
 func (s *fakeSound) Claim(_ string, play func(context.Context, Speaker) error) Claim {
@@ -58,6 +59,12 @@ func (s *fakeSound) Claim(_ string, play func(context.Context, Speaker) error) C
 	return c
 }
 
+// Announce counts the claims that share the sound with music instead of stopping it.
+func (s *fakeSound) Announce(play func(context.Context, Speaker) error) Claim {
+	s.shared++
+	return s.Claim("announce", play)
+}
+
 func (s *fakeSound) playing() *fakeClaim {
 	if len(s.claims) == 0 || s.claims[len(s.claims)-1].finished() {
 		return nil
@@ -65,8 +72,8 @@ func (s *fakeSound) playing() *fakeClaim {
 	return s.claims[len(s.claims)-1]
 }
 
-func (s *fakeSound) Busy() bool { return s.playing() != nil }
-func (s *fakeSound) Duck(bool)  {}
+func (s *fakeSound) Busy() bool   { return s.playing() != nil }
+func (s *fakeSound) Duck() func() { return func() {} }
 func (s *fakeSound) Silence() {
 	s.silenced++
 	if now := s.playing(); now != nil {
@@ -277,6 +284,16 @@ func TestAnAnnouncementShowsAsAReplyFromItsSpeech(t *testing.T) {
 	}
 	if !slices.Equal(a.reports, []bool{true}) {
 		t.Fatalf("reports %v, want one success", a.reports)
+	}
+}
+
+func TestAnAnimatedAnnouncementSharesTheSoundWithMusic(t *testing.T) {
+	a := announcer(t)
+
+	a.hears(esphome.Announce{MediaID: "speech", Text: "Dinner"})
+
+	if a.sound.shared != 1 {
+		t.Fatalf("shared claims %d, want the announcement's one", a.sound.shared)
 	}
 }
 

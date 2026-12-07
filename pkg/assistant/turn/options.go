@@ -34,9 +34,10 @@ type Claim interface {
 
 type Sound interface {
 	Claim(string, func(context.Context, Speaker) error) Claim
+	Announce(func(context.Context, Speaker) error) Claim
 	Busy() bool
 	Silence()
-	Duck(bool)
+	Duck() (release func())
 }
 
 type Arbiter interface {

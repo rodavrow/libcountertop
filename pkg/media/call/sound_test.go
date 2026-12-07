@@ -21,7 +21,10 @@ func (*callSound) Frames() (<-chan []int16, func())          { return nil, func(
 func (s *callSound) Play(pcm []int16)                        { s.played = slices.Clone(pcm) }
 func (s *callSound) Queued() int                             { return s.queued }
 func (*callSound) Claim(string, func(context.Context) error) {}
-func (s *callSound) Duck(on bool)                            { s.ducked = append(s.ducked, on) }
+func (s *callSound) Duck() func() {
+	s.ducked = append(s.ducked, true)
+	return func() { s.ducked = append(s.ducked, false) }
+}
 func (s *callSound) Tone(schema.Stream, float64, tone.Sound) {
 	s.chimes++
 	s.stop()

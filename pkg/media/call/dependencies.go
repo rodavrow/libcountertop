@@ -82,7 +82,7 @@ type Sound interface {
 	rtc.Audio
 	Queued() int
 	Claim(string, func(context.Context) error)
-	Duck(bool)
+	Duck() (release func())
 	Tone(schema.Stream, float64, tone.Sound)
 }
 

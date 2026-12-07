@@ -42,7 +42,7 @@ func (t *Conversation) announcePlain(a esphome.Announce) {
 	slog.Info("announce", "text", a.Text, "start_conversation", a.StartConversation)
 
 	t.player.Sounding(true)
-	claim := t.sound.Claim("announce", func(ctx context.Context, _ Speaker) error {
+	claim := t.sound.Announce(func(ctx context.Context, _ Speaker) error {
 		for _, url := range []string{a.PreannounceMediaID, a.MediaID} {
 			if url == "" {
 				continue
@@ -116,7 +116,7 @@ func (c *Conversation) say(an *announcement) {
 	if avatar != nil {
 		avatar.Wake(an.slot)
 	}
-	claim := c.sound.Claim("announce", func(ctx context.Context, _ Speaker) error {
+	claim := c.sound.Announce(func(ctx context.Context, _ Speaker) error {
 		if an.PreannounceMediaID != "" {
 			if err := c.play(ctx, an.PreannounceMediaID, nil); err != nil {
 				return err

@@ -849,6 +849,7 @@ dashboard:
 datetime:
   title: Data e ora
 debug:
+  clocks: Orologi
   fps:
     _: Limite frame rate grafica
     value: '{{.N}} fps'

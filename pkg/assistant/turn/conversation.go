@@ -114,7 +114,7 @@ type Conversation struct {
 	deadline  *time.Timer
 	gate      *gate
 
-	holding bool
+	unduck func()
 
 	followUp bool
 
@@ -785,12 +785,15 @@ func (c *Conversation) clearPending() {
 }
 
 func (c *Conversation) hold(on bool) {
-	if on == c.holding {
+	if on == (c.unduck != nil) {
 		return
 	}
-	c.holding = on
-
-	c.options.Sound.Duck(on)
+	if on {
+		c.unduck = c.options.Sound.Duck()
+	} else {
+		c.unduck()
+		c.unduck = nil
+	}
 	c.log.Ducked(on)
 }
 

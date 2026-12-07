@@ -1,5 +1,135 @@
 {
-  "tag": "screens-v0.4.108",
-  "commit": "410a128eedda5c92b5170c4ecd5a8d353f573a58",
-  "esphome": "2026.9.0"
+  "tag": "screens-v0.4.113",
+  "commit": "f49542e29498b1ae0653bd06c69b3dc391906e2f",
+  "esphome": "2026.9.0",
+  "plugins": {
+    "air_quality": {
+      "version": "0.1.1",
+      "ref": "37c3f2ef63375315dd9ef41ae1e70690f179f06c"
+    },
+    "av_wall_panel_controls": {
+      "version": "0.1.1",
+      "ref": "1b450eccd7fa20946612f2b02799a7f949466d89"
+    },
+    "buienradar": {
+      "version": "0.6.0",
+      "ref": "3c73767dc177c8ed4dbc5126b7a1f2111da0bc7c"
+    },
+    "cinema": {
+      "version": "0.2.0",
+      "ref": "ae25258d1a8d96ae9d6a521ee313179532a7ea08"
+    },
+    "code_lock": {
+      "version": "0.6.0",
+      "ref": "6aab25fcffe60aedd96528ce6c3b5c682c54a87d"
+    },
+    "creality": {
+      "version": "0.1.0",
+      "ref": "82008832b0e6f9eb6d1ccf32ae5f9a45f0e0bfde"
+    },
+    "custom_card": {
+      "version": "0.9.1",
+      "ref": "e04d8e59249e7b8d1642cbba5a35af7e8633c011"
+    },
+    "dwd_rain": {
+      "version": "1.1.4",
+      "ref": "3c2b1d57b2cb1777c89b78f9c95de1ec53e1d2fa"
+    },
+    "electricity_price": {
+      "version": "0.13.1",
+      "ref": "21ca39425c752b177b42ff257a7421c4db787ae0"
+    },
+    "energidata_price": {
+      "version": "0.6.1",
+      "ref": "29d951b6835e57ad534f9e4c22d8385c87b25b2a"
+    },
+    "energy_flow": {
+      "version": "2.5.1",
+      "ref": "59bac88437b4ad6cb8098ec48252f3e70270497a"
+    },
+    "film_stasera": {
+      "version": "0.3.0",
+      "ref": "178a0f9b356f825d11c103dc15964f5cabd55564"
+    },
+    "flip_clock": {
+      "version": "0.1.0",
+      "ref": "b41c300c7e438fea719d1ab9d8c7a2d52b21b49d"
+    },
+    "ha_task_list": {
+      "version": "0.4.0",
+      "ref": "3afe08e919297889047883212357e00039428f87"
+    },
+    "jellyfin": {
+      "version": "0.1.3",
+      "ref": "82008832b0e6f9eb6d1ccf32ae5f9a45f0e0bfde"
+    },
+    "microplant": {
+      "version": "0.7.1",
+      "ref": "3d4c797457655dc1fe5a93061c0b4fd94a8beb5d"
+    },
+    "new_music": {
+      "version": "0.2.0",
+      "ref": "ae25258d1a8d96ae9d6a521ee313179532a7ea08"
+    },
+    "ora": {
+      "version": "1.1.1",
+      "ref": "22a6831b40cf0ffd4e40d0a1ba36f5fb02654dd7"
+    },
+    "ov_departures": {
+      "version": "1.2.4",
+      "ref": "d6a93b79c993c7eb908f1d48da41d17147eb31b7"
+    },
+    "photo_clock": {
+      "version": "0.1.0",
+      "ref": "9e1498bb64513cd4928dcfa69c2096ae46576e0c"
+    },
+    "photo_slideshow": {
+      "version": "0.5.0",
+      "ref": "36fed2b877ceb6d7f32138fda9e18ac3a1d3671c"
+    },
+    "picture_frame": {
+      "version": "0.2.0",
+      "ref": "f5d7da68d5f6d54de382741b1aaea47dfdb2a034"
+    },
+    "plane_radar": {
+      "version": "0.4.0",
+      "ref": "009ebb98f0a189ed2569d796a0bdefbc1447ed2e"
+    },
+    "scmt": {
+      "version": "1.1.0",
+      "ref": "2fb7df9c6ea3020b4f65f9590ca4b1aeecacacfb"
+    },
+    "select_buttons": {
+      "version": "0.1.1",
+      "ref": "a286189d534d02df7eccb97049b339bb628bc9b2"
+    },
+    "status_tile": {
+      "version": "1.2.3",
+      "ref": "5741cf2aceb6faed40b368c39a70c9c843797bd3"
+    },
+    "sweden_public_transport": {
+      "version": "0.2.2",
+      "ref": "224b2d438523801cc2d46941c133bfde7ff76f88"
+    },
+    "swiss_departures": {
+      "version": "1.1.0",
+      "ref": "4d5408faa429cb7637a34256067c860f66187579"
+    },
+    "thermo_dial": {
+      "version": "0.4.0",
+      "ref": "4ade665a3bd0c9fcdc0fe6c0242168ed021b7785"
+    },
+    "toothbrush": {
+      "version": "0.4.0",
+      "ref": "984eab70384dc23da351dbd8b3d8122020bfb1ef"
+    },
+    "vinyl_deck": {
+      "version": "0.1.0",
+      "ref": "5af8e0524835d44394ecd4374c1d0847ddf72a2f"
+    },
+    "world_clock": {
+      "version": "0.4.0",
+      "ref": "3c5a23f86ef63d27a4f36e8acfe3e7c6d692f9e8"
+    }
+  }
 }

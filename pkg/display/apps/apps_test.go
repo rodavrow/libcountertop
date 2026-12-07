@@ -3,6 +3,7 @@ package apps
 import (
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/ygelfand/libcountertop/pkg/display/drawer"
@@ -144,5 +145,40 @@ func TestTheRowsReadAndWriteIDs(t *testing.T) {
 	}
 	if got := tb.MustRow("dock").Read(&c); got != "calls,notes" {
 		t.Errorf("read %q", got)
+	}
+}
+
+func TestOpenNamedTakesAnIDOrANameAndWakesFirst(t *testing.T) {
+	a, _, _ := rig(t)
+	var steps []string
+	a.options.Wake = func() { steps = append(steps, "wake") }
+	a.Add(App{
+		ID:   "player-full",
+		Name: func() string { return "Media" },
+		Open: func() { steps = append(steps, "open") },
+	})
+
+	for _, name := range []string{"player-full", "MEDIA"} {
+		steps = nil
+		if err := a.OpenNamed(name); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !slices.Equal(steps, []string{"wake", "open"}) {
+			t.Errorf("%s: steps %v, want wake then open", name, steps)
+		}
+	}
+}
+
+func TestOpenNamedListsTheAppsWhenNothingMatches(t *testing.T) {
+	a, _, _ := rig(t)
+	woke := false
+	a.options.Wake = func() { woke = true }
+
+	err := a.OpenNamed("nope")
+	if err == nil || !strings.Contains(err.Error(), "player, calls, notes") {
+		t.Fatalf("error %v does not list the apps", err)
+	}
+	if woke {
+		t.Error("the screen woke for an app that does not exist")
 	}
 }

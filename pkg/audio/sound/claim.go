@@ -5,10 +5,13 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/audio/background"
 )
 
 type Claim struct {
 	name   string
+	hold   background.Hold
 	cancel context.CancelFunc
 	done   chan struct{}
 

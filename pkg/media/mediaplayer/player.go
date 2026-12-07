@@ -198,7 +198,7 @@ func (p *Player[P]) announce(url string) {
 	spoken := p.announcing != nil && Speech(url)
 
 	p.Sounding(true)
-	claim := p.sound.Claim("announce", func(ctx context.Context, spk P) error {
+	claim := p.sound.Announce(func(ctx context.Context, spk P) error {
 		samples, err := p.fetch(ctx, url, upsample.VoiceRate)
 		if err != nil {
 			return err

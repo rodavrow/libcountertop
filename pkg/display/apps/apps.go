@@ -1,8 +1,10 @@
 package apps
 
 import (
+	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,6 +38,7 @@ type Options struct {
 	Settings storage.Section[schema.Apps]
 	DeviceID uint32
 	Shell    *shell.Shell
+	Wake     func()
 }
 
 type View struct{ apps *Apps }
@@ -74,6 +77,39 @@ func New(options Options) *Apps {
 }
 
 func (a *Apps) Name() string { return "apps" }
+
+func (a *Apps) Actions() []*esphome.Action {
+	return []*esphome.Action{{
+		Name:        "open_app",
+		Description: "Open an app on the screen.",
+		Args: []esphome.Arg{{
+			Name:        "app",
+			Type:        esphome.ArgString,
+			Description: "The app's id or name.",
+			Example:     "player",
+		}},
+		Run: func(c esphome.Call) (any, error) { return nil, a.OpenNamed(c.String("app")) },
+	}}
+}
+
+func (a *Apps) OpenNamed(name string) error {
+	list := a.List()
+	at := slices.IndexFunc(list, func(app App) bool {
+		return strings.EqualFold(app.ID, name) || strings.EqualFold(app.Label(), name)
+	})
+	if at < 0 {
+		ids := make([]string, len(list))
+		for i, app := range list {
+			ids[i] = app.ID
+		}
+		return fmt.Errorf("no app %q; apps: %s", name, strings.Join(ids, ", "))
+	}
+	if a.options.Wake != nil {
+		a.options.Wake()
+	}
+	list[at].Open()
+	return nil
+}
 
 func (a *Apps) Add(app App) {
 	a.mu.Lock()

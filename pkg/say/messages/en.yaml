@@ -855,6 +855,7 @@ dashboard:
 datetime:
   title: Date & time
 debug:
+  clocks: Clocks
   fps:
     _: Visual frame rate limit
     value: '{{.N}} fps'

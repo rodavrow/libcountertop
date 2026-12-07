@@ -35,9 +35,27 @@ func (k Kit) ClockPlaced(f schema.Face, at schema.Placement) menu.Preview {
 	}}
 }
 
+func (k Kit) ClockScreen(f schema.Face, at schema.Placement) menu.Preview {
+	return clockScreen{clockFace{k, f, k.ink, func(w, h int) ui.Rect {
+		return dashboard.Place(at.Position, at.Align, at.Size, w, h)
+	}}}
+}
+
+type clockScreen struct{ clockFace }
+
+func (c clockScreen) View(w *gogui.Window, width, height float32) gogui.View {
+	return c.draw(w, gogui.ContainerCfg{
+		Width:   width,
+		Height:  height,
+		Sizing:  gogui.FixedFixed,
+		Padding: gogui.NoPadding,
+		Clip:    true,
+	})
+}
+
 func (c clockFace) View(w *gogui.Window, width, height float32) gogui.View {
 	pal := c.kit.ui.Palette()
-	tile := gogui.ContainerCfg{
+	return c.draw(w, gogui.ContainerCfg{
 		Width:   width,
 		Height:  height,
 		Sizing:  gogui.FixedFixed,
@@ -45,7 +63,11 @@ func (c clockFace) View(w *gogui.Window, width, height float32) gogui.View {
 		Radius:  gogui.RadiusMedium,
 		Padding: gogui.NoPadding,
 		Clip:    true,
-	}
+	})
+}
+
+func (c clockFace) draw(w *gogui.Window, tile gogui.ContainerCfg) gogui.View {
+	width, height := tile.Width, tile.Height
 	f, ok := clockview.Of(c.face)
 	if !ok {
 		return gogui.Column(tile)

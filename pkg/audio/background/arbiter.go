@@ -14,11 +14,23 @@ type Producer interface {
 	Requeue()
 }
 
+type AnnouncementMixer interface {
+	MixAnnouncements() bool
+}
+
+type Hold int
+
+const (
+	Free Hold = iota
+	Shared
+	Exclusive
+)
+
 type Arbiter struct {
 	mu    sync.Mutex
 	stack []Producer
-	held  bool
-	duck  bool
+	hold  Hold
+	ducks int
 }
 
 func (a *Arbiter) Took(p Producer) {
@@ -31,7 +43,7 @@ func (a *Arbiter) Took(p Producer) {
 	}
 	a.stack = append(a.stack, p)
 
-	p.Duck(a.duck)
+	p.Duck(a.ducked())
 	a.tell()
 }
 
@@ -40,7 +52,7 @@ func (a *Arbiter) Gave(p Producer) {
 	defer a.mu.Unlock()
 
 	a.drop(p)
-	if now := a.top(); now != nil && !a.held {
+	if now := a.top(); now != nil && a.hold == Free {
 		slog.Debug("background resumed", "who", kind(now), "after", kind(p))
 	}
 
@@ -48,38 +60,63 @@ func (a *Arbiter) Gave(p Producer) {
 	a.tell()
 }
 
-func (a *Arbiter) Stand(down bool) {
+func (a *Arbiter) Hold(h Hold) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	a.held = down
+	was := a.ducked()
+	a.hold = h
+	if a.ducked() {
+		a.reduck(was)
+		a.tell()
+		return
+	}
 	a.tell()
+	a.reduck(was)
 }
 
 func (a *Arbiter) Owns(p Producer) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	if a.held {
+	if a.hold == Exclusive || a.hold == Shared && !mixes(p) {
 		return false
 	}
 	top := a.top()
 	return top == nil || top == p
 }
 
-func (a *Arbiter) Duck(on bool) {
+func (a *Arbiter) Duck() (release func()) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	if a.duck == on {
+	was := a.ducked()
+	a.ducks++
+	a.reduck(was)
+
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			a.mu.Lock()
+			defer a.mu.Unlock()
+
+			was := a.ducked()
+			a.ducks--
+			a.reduck(was)
+		})
+	}
+}
+
+func (a *Arbiter) ducked() bool { return a.ducks > 0 || a.hold == Shared }
+
+func (a *Arbiter) reduck(was bool) {
+	on := a.ducked()
+	if on == was {
 		return
 	}
-	a.duck = on
-
 	for _, p := range a.stack {
 		p.Duck(on)
 	}
-
 	if heard := a.top(); on && heard != nil {
 		heard.Requeue()
 	}
@@ -95,8 +132,13 @@ func (a *Arbiter) Playing() Producer {
 func (a *Arbiter) tell() {
 	top := a.top()
 	for _, p := range a.stack {
-		p.Stand(a.held || p != top)
+		p.Stand(a.hold == Exclusive || p != top || a.hold == Shared && !mixes(p))
 	}
+}
+
+func mixes(p Producer) bool {
+	m, ok := p.(AnnouncementMixer)
+	return ok && m.MixAnnouncements()
 }
 
 func (a *Arbiter) top() Producer {

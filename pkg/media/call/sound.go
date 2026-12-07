@@ -30,8 +30,7 @@ func every(s tone.Sound, least time.Duration) time.Duration {
 }
 
 func ring(ctx context.Context, sound Sound, snd tone.Sound) bool {
-	sound.Duck(true)
-	defer sound.Duck(false)
+	defer sound.Duck()()
 	over := time.NewTimer(ringFor)
 	defer over.Stop()
 	repeat := time.NewTicker(every(snd, ringEvery))

@@ -5,6 +5,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/ygelfand/libcountertop/pkg/audio/background"
 )
 
 type counted struct {
@@ -12,10 +14,10 @@ type counted struct {
 	down bool
 }
 
-func (b *counted) Stand(down bool) {
+func (b *counted) Hold(h background.Hold) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.down = down
+	b.down = h != background.Free
 }
 
 func (b *counted) held() bool {

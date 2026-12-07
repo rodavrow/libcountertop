@@ -9,6 +9,7 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/display/icons"
 	"github.com/ygelfand/libcountertop/pkg/display/idleview"
 	"github.com/ygelfand/libcountertop/pkg/display/menu"
+	"github.com/ygelfand/libcountertop/pkg/display/settings"
 	"github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/display/style"
 	"github.com/ygelfand/libcountertop/pkg/display/theme"
@@ -27,6 +28,8 @@ func (a *App) screenFor(v shell.View) *Screen {
 		return a.idleScreen(t)
 	case *visualview.View:
 		return a.visualScreen(t)
+	case *settings.ClockPreview:
+		return a.clockPreviewScreen(t)
 	case *videopage.Page:
 		return a.videoScreen(t)
 	case *shell.Page:

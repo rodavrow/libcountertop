@@ -160,13 +160,22 @@ func (a *Server) Start(context.Context) error {
 	return a.register()
 }
 
+func reporting(actions []*esphome.Action) []*esphome.Action {
+	for _, act := range actions {
+		if !act.Answers && act.Response == esphome.ResponseFromAnswers {
+			act.Response = esphome.ResponseStatus
+		}
+	}
+	return actions
+}
+
 func (a *Server) register() error {
 	registered := a.deps.Registry.Entities()
 	ents := esphome.NewEntities()
 	if err := ents.Add(registered...); err != nil {
 		return err
 	}
-	if err := ents.AddActions(a.deps.Registry.Actions()...); err != nil {
+	if err := ents.AddActions(reporting(a.deps.Registry.Actions())...); err != nil {
 		return err
 	}
 	a.ents.Store(ents)

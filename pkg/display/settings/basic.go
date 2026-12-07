@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"image"
 	"log/slog"
 	"slices"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/display/style"
 	"github.com/ygelfand/libcountertop/pkg/display/theme"
 	"github.com/ygelfand/libcountertop/pkg/display/visual"
+	"github.com/ygelfand/libcountertop/pkg/display/visualview"
 	"github.com/ygelfand/libcountertop/pkg/say"
 	setting "github.com/ygelfand/libcountertop/pkg/settings"
 	config "github.com/ygelfand/libcountertop/pkg/settings/schema"
@@ -43,6 +45,8 @@ type PosterControl interface {
 type VisualControl interface {
 	SetMaxFPS(int)
 	SetSeed(int)
+	SetKind(visual.Kind)
+	View() *visualview.View
 }
 type EngineControl interface {
 	LowMemory() bool
@@ -61,33 +65,34 @@ type ZoneControl interface {
 }
 type HoursControl interface{ SetHours(config.HourFormat) }
 type BasicDependencies struct {
-	Preferences           Preferences
-	Shell                 *shell.Shell
-	Screen                ScreenControl
-	Poster                PosterControl
-	Photos                PhotoSources
-	Visuals               VisualControl
-	Engine                EngineControl
-	Privacy               PrivacyControl
-	Access                ADBControl
-	Zone                  ZoneControl
-	Dashboard             HoursControl
-	Clocks                *ClockPages
-	Idle                  *IdlePages
-	UISize                func() string
-	PowerPage, VisualPage func() shell.View
-	SyncPage              func() shell.View
-	Media                 MediaIdle
-	Player                PlayerStart
-	Sponsor               SponsorPages
-	Home                  DashboardMode
-	HA                    HomeAccess
-	Marks                 ModeMarks
-	Alerts                AlertSettings
-	Updates               Updates
-	Lock                  PinLock
-	HomeKey               HomeKey
-	Previews              previews.Kit
+	Preferences Preferences
+	Shell       *shell.Shell
+	Screen      ScreenControl
+	Poster      PosterControl
+	Photos      PhotoSources
+	Visuals     VisualControl
+	Engine      EngineControl
+	Privacy     PrivacyControl
+	Access      ADBControl
+	Zone        ZoneControl
+	Dashboard   HoursControl
+	Clocks      *ClockPages
+	Idle        *IdlePages
+	UISize      func() string
+	PowerPage   func() shell.View
+	Thumbnail   func(visual.Kind, int, int) *image.RGBA
+	SyncPage    func() shell.View
+	Media       MediaIdle
+	Player      PlayerStart
+	Sponsor     SponsorPages
+	Home        DashboardMode
+	HA          HomeAccess
+	Marks       ModeMarks
+	Alerts      AlertSettings
+	Updates     Updates
+	Lock        PinLock
+	HomeKey     HomeKey
+	Previews    previews.Kit
 }
 type HomeKey interface {
 	HomeKey() string
@@ -113,9 +118,14 @@ type DashboardMode interface {
 	Speaks() config.HomeMode
 	SetMode(config.HomeMode)
 }
-type BasicPages struct{ options BasicDependencies }
+type BasicPages struct {
+	options BasicDependencies
+	trial   *clockTrial
+}
 
-func NewBasicPages(o BasicDependencies) *BasicPages { return &BasicPages{options: o} }
+func NewBasicPages(o BasicDependencies) *BasicPages {
+	return &BasicPages{options: o, trial: &clockTrial{at: config.DefaultClock().Placement}}
+}
 func (p *BasicPages) open(makePage func() shell.View) func(int) {
 	return func(int) { p.options.Shell.Push(makePage()) }
 }
@@ -143,6 +153,7 @@ func (p *BasicPages) Debug() *shell.Page {
 				},
 				ModeRow(ModeMarks{}, say.T("screen.setting.touches"), config.TouchModes(), touches),
 				{Label: say.T("debug.visuals"), Kind: menu.Chevron},
+				{Label: say.T("debug.clocks"), Kind: menu.Chevron},
 				{
 					Label: say.T("debug.fps"),
 					Kind:  menu.Slider,
@@ -171,7 +182,8 @@ func (p *BasicPages) Debug() *shell.Page {
 						slog.Warn("show touches could not be saved", "err", err)
 					}
 				}),
-				p.open(p.options.VisualPage),
+				p.open(func() shell.View { return p.Visuals() }),
+				p.open(func() shell.View { return p.Clocks() }),
 				func(level int) { p.options.Visuals.SetMaxFPS(config.MaxFPSSteps[FpsIndex(level)]) },
 				func(level int) { p.options.Visuals.SetSeed(SeedOf(level)) },
 				func(int) { engine.SetLowMemory(!lean) },

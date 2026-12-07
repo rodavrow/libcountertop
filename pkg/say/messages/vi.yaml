@@ -849,6 +849,7 @@ dashboard:
 datetime:
   title: Ngày & giờ
 debug:
+  clocks: Đồng hồ
   fps:
     _: Giới hạn tốc độ khung hình hiệu ứng
     value: '{{.N}} fps'
