@@ -342,7 +342,36 @@ bluetooth:
   connected_sources: Verbundene Geräte
   group:
     bluetooth: Bluetooth
+  out:
+    also_here: Auch hier abspielen
+    autoconnect: Automatisch verbinden
+    connect: Verbinden
+    connected: Verbunden
+    connecting: Verbindet
+    decibels: '{{.N}} dB'
+    delay: Verzögerung
+    disconnect: Trennen
+    in_room: In diesem Raum
+    offset: Verzögerungsausgleich
+    media_only: Nur Medien
+    milliseconds: '{{.N}} ms'
+    unreported: Nicht gemeldet
+    forget: Entfernen
+    level: Pegel
+    off: Nicht verbunden
+    failed: Suche fehlgeschlagen
+    nearby: In der Nähe
+    none: Keine Kopfhörer oder Lautsprecher gefunden
+    playing: Spielt
+    scan: Erneut suchen
+    scanning: Suche nach Kopfhörern und Lautsprechern…
   setting:
+    also_here:
+      _: Auch hier abspielen
+      help: Spielt auch auf diesem Gerät, während Bluetooth-Lautsprecher oder Kopfhörer spielen
+    media_only:
+      _: Bluetooth nur Medien
+      help: Sendet nur Musik und Video an Bluetooth-Lautsprecher; Hinweise und Sprache bleiben auf diesem Gerät
     proxy:
       _: Bluetooth-Proxy
       help: Leitet Bluetooth-Geräte in der Nähe als ESPHome-Bluetooth-Proxy an Home Assistant weiter
@@ -1121,6 +1150,9 @@ features:
   mealie:
     _: Mealie
     hint: Rezepte und Kochmodus
+  output:
+    _: Bluetooth-Kopfhörer und -Lautsprecher
+    hint: Den Ton dieses Geräts darauf abspielen
   plex:
     _: Plex
     hint: Anmeldung, Profil und Server
@@ -1294,12 +1326,6 @@ home:
       home_after_idle:
         _: 'Tessera: nach dem Bildschirmschoner zur Startseite'
         help: Tessera kehrt zur Startseite zurück, wenn der Bildschirmschoner endet
-      landscape:
-        _: 'Tessera: Querformat-Bildschirm'
-        help: Bietet Home Assistant auf drehbaren Boards den Tessera-Bildschirm im Querformat an
-      portrait:
-        _: 'Tessera: Hochformat-Bildschirm'
-        help: Bietet Home Assistant auf drehbaren Boards den Tessera-Bildschirm im Hochformat an
       rows:
         _: Tessera-Kacheln entlang der kurzen Seite
         help: Anzahl der Tessera-Kacheln entlang der kurzen Bildschirmseite, 1 bis 12
@@ -1317,8 +1343,6 @@ home:
     columns: Lange Seite
     follow: Seite folgt dem Finger
     grid: Raster
-    landscape: Querformat aktivieren
-    portrait: Hochformat aktivieren
     return: Nach dem Bildschirmschoner zur Startseite
     rows: Kurze Seite
     themed: Design dieses Geräts nutzen
@@ -1883,7 +1907,6 @@ mode:
   native: Nativ
   rings: Rings
   tessera: Tessera
-  tessera_native: Tessera nativ
 music:
   add: Zur Warteschlange
   albums: Alben
@@ -2581,212 +2604,7 @@ system:
     hint: TLS-Zertifikatsprüfung
   title: System
 tessera:
-  again: Zum Entriegeln erneut tippen
-  ago: vor {{.T}}
-  alarm:
-    armed_away: Abwesend
-    armed_custom_bypass: Eigene Überbrückung
-    armed_home: Zuhause
-    armed_night: Nacht
-    armed_vacation: Urlaub
-    cancel: Abbrechen
-    clear: Löschen
-    disarm: Unscharf
-    ok: OK
-    text: Gib den Code dieser Zentrale in Home Assistant ein.
-  alert:
-    notification: Benachrichtigung
-  binary:
-    battery:
-      'off': Normal
-      'on': Schwach
-    battery_charging:
-      'off': Lädt nicht
-      'on': Lädt
-    carbon_monoxide:
-      'off': Frei
-      'on': Erkannt
-    cold:
-      'off': Normal
-      'on': Kalt
-    connectivity:
-      'off': Getrennt
-      'on': Verbunden
-    door:
-      'off': Geschlossen
-      'on': Offen
-    garage_door:
-      'off': Geschlossen
-      'on': Offen
-    gas:
-      'off': Frei
-      'on': Erkannt
-    heat:
-      'off': Normal
-      'on': Heiß
-    light:
-      'off': Kein Licht
-      'on': Licht erkannt
-    lock:
-      'off': Verriegelt
-      'on': Entriegelt
-    moisture:
-      'off': Trocken
-      'on': Nass
-    motion:
-      'off': Keine Bewegung
-      'on': Erkannt
-    moving:
-      'off': Bewegt sich nicht
-      'on': Bewegt sich
-    occupancy:
-      'off': Frei
-      'on': Erkannt
-    opening:
-      'off': Geschlossen
-      'on': Offen
-    plug:
-      'off': Ausgesteckt
-      'on': Eingesteckt
-    power:
-      'off': Aus
-      'on': An
-    presence:
-      'off': Abwesend
-      'on': Zuhause
-    problem:
-      'off': OK
-      'on': Problem
-    running:
-      'off': Läuft nicht
-      'on': Läuft
-    safety:
-      'off': Sicher
-      'on': Unsicher
-    smoke:
-      'off': Frei
-      'on': Erkannt
-    sound:
-      'off': Ruhig
-      'on': Erkannt
-    tamper:
-      'off': Frei
-      'on': Sabotage erkannt
-    update:
-      'off': Aktuell
-      'on': Update verfügbar
-    vibration:
-      'off': Frei
-      'on': Erkannt
-    window:
-      'off': Geschlossen
-      'on': Offen
-  bottom:
-    dock: Seitenleiste
-    home: Startseite
-    'off': Nichts
-  card:
-    empty: Kein Verlauf für diesen Zeitraum
-    high: Hoch {{.V}} um {{.T}}
-    loading: Verlauf wird geladen…
-    low: Tief {{.V}} um {{.T}}
-    now: Jetzt {{.T}}
-    since: Seit {{.T}}
-  connected: Richte diesen Bildschirm in Tessera ein
-  empty: Konfiguriere diesen Bildschirm ({{.Name}}) in Tessera und füge Kacheln hinzu.
-  enable: Schalte Querformat oder Hochformat unter Einstellungen → Dashboard ein
-  energy:
-    battery: Batterie
-    grid: Netz
-    home: Haus
-    other: Sonstiges
-    solar: Solar
-    untracked: Nicht erfasst
-  in: in {{.T}}
-  install: Installiere den Tessera Screen Manager in Home Assistant und füge diesen Bildschirm hinzu.
-  key:
-    activate: Aktivieren
-    press: Drücken
-    run: Ausführen
-  lapsed: Tessera nicht aktiv
-  last:
-    date: Zuletzt {{.D}}
-    time: Zuletzt {{.T}}
-    yest: Gest. {{.T}}
-    yesterday: Gestern {{.T}}
-  light:
-    brightness: Helligkeit
-    effect: Effekt
-    effects: Effekte
-    hue: Farbe
-    lamps: Lampen
-    warmth: Farbtemperatur
-  lock:
-    jammed: Blockiert
-    lock: Verriegeln
-    locked: Verriegelt
-    locking: Verriegelt…
-    open:
-      _: Öffnen
-      key: Öffnen
-    opening: Öffnet…
-    unlock: Entriegeln
-    unlocked: Entriegelt
-    unlocking: Entriegelt…
-  never: Nie ausgeführt
-  now: Gerade eben
-  'off': Tessera ist aus
-  paused: Pausiert {{.T}}
-  range:
-    day: 24 Std.
-    hour: 1 Std.
-    week: 7 T.
-  refused: Abgelehnt
-  running: Läuft...
-  silent: Keine Antwort
-  sun:
-    name: Sonne
-    rise: Aufgang {{.T}}
-    set: Untergang {{.T}}
-  turn:
-    cover: Überdecken
-    deck: Stapel
-    fade: Überblenden
-    none: Keiner
-    reveal: Aufdecken
-    slide: Schieben
-    zoom: Zoom
-  updating: Wird aktualisiert…
-  vacuum:
-    battery: Batterie {{.N}} %
-    dock: Station
-    locate: Orten
-    pause: Pause
-    start: Start
-  waiting: Tessera installieren
-  weather:
-    clear-night: Klare Nacht
-    cloudy: Bewölkt
-    daily: Täglich
-    exceptional: Außergewöhnlich
-    feels: Gefühlt {{.T}}
-    fog: Nebel
-    hail: Hagel
-    hourly: Stündlich
-    lightning: Gewitter
-    lightning-rainy: Gewitter, Regen
-    none: Keine Vorhersage
-    partlycloudy: Teilweise bewölkt
-    pouring: Starkregen
-    pressure: Luftdruck {{.P}}
-    rainy: Regnerisch
-    snowy: Schnee
-    snowy-rainy: Schneeregen
-    sunny: Sonnig
-    visibility: Sicht {{.V}}
-    wind: Wind {{.W}}
-    windy: Windig
-    windy-variant: Windig, bewölkt
+  starting: Tessera wird gestartet
 theme:
   custom:
     _: Eigenes

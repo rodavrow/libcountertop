@@ -64,6 +64,7 @@ static void video_process(void *cls, raop_ntp_t *ntp, video_decode_struct *d) {
 }
 
 #define CT_ALAC 2
+#define RTP_RATE 44100
 
 static int32_t frame_due_us;
 
@@ -161,7 +162,11 @@ static void video_reset(void *cls, reset_type_t t) {
 }
 static void video_pause(void *cls) { (void)cls; }
 static void video_resume(void *cls) { (void)cls; }
-static void audio_flush(void *cls) { (void)cls; aac_flush(); }
+static void audio_flush(void *cls) {
+    (void)cls;
+    aac_flush();
+    send_msg(MSG_FLUSH, NULL, 0, NULL, 0);
+}
 static void video_flush(void *cls) { (void)cls; }
 static pthread_mutex_t level_mu = PTHREAD_MUTEX_INITIALIZER;
 static float level_db = -144.0f;
@@ -191,10 +196,73 @@ static void audio_get_format(void *cls, unsigned char *ct, unsigned short *spf, 
     aac_open(*ct, send_pcm);
     if (!*screen) send_msg(MSG_SOUND, NULL, 0, NULL, 0);
 }
-static void audio_set_metadata(void *cls, const void *b, int n) { (void)cls; (void)b; (void)n; }
-static void audio_set_coverart(void *cls, const void *b, int n) { (void)cls; (void)b; (void)n; }
-static void audio_stop_coverart_rendering(void *cls) { (void)cls; }
-static void audio_set_progress(void *cls, uint32_t *s, uint32_t *c, uint32_t *e) { (void)cls; (void)s; (void)c; (void)e; }
+#define DMAP_TEXT 256
+
+struct dmap_track {
+    char title[DMAP_TEXT];
+    char artist[DMAP_TEXT];
+    char album[DMAP_TEXT];
+};
+
+static void dmap_copy(char *dst, const uint8_t *v, uint32_t len) {
+    size_t n = len < DMAP_TEXT - 1 ? len : DMAP_TEXT - 1;
+    memcpy(dst, v, n);
+    dst[n] = '\0';
+}
+
+static void dmap_read(const uint8_t *p, size_t n, struct dmap_track *t) {
+    while (n >= 8) {
+        uint32_t len = (uint32_t)p[4] << 24 | (uint32_t)p[5] << 16 | (uint32_t)p[6] << 8 | p[7];
+        if (len > n - 8) return;
+        const uint8_t *v = p + 8;
+        if (!memcmp(p, "mlit", 4)) {
+            dmap_read(v, len, t);
+        } else if (!memcmp(p, "minm", 4)) {
+            dmap_copy(t->title, v, len);
+        } else if (!memcmp(p, "asar", 4)) {
+            dmap_copy(t->artist, v, len);
+        } else if (!memcmp(p, "asal", 4)) {
+            dmap_copy(t->album, v, len);
+        }
+        p += 8 + len;
+        n -= 8 + len;
+    }
+}
+
+static void audio_set_metadata(void *cls, const void *b, int n) {
+    (void)cls;
+    if (!b || n <= 0) return;
+    struct dmap_track t = {{0}, {0}, {0}};
+    dmap_read(b, (size_t)n, &t);
+    char out[sizeof(t)];
+    size_t at = 0;
+    const char *parts[] = {t.title, t.artist, t.album};
+    for (size_t i = 0; i < 3; i++) {
+        size_t len = strlen(parts[i]);
+        memcpy(out + at, parts[i], len);
+        at += len;
+        if (i < 2) out[at++] = '\0';
+    }
+    send_msg(MSG_METADATA, NULL, 0, out, (uint32_t)at);
+}
+
+static void audio_set_coverart(void *cls, const void *b, int n) {
+    (void)cls;
+    if (!b || n <= 0 || n > AIRPLAY_MAX_PAYLOAD) return;
+    send_msg(MSG_COVERART, NULL, 0, b, (uint32_t)n);
+}
+
+static void audio_stop_coverart_rendering(void *cls) {
+    (void)cls;
+    send_msg(MSG_COVERART, NULL, 0, NULL, 0);
+}
+
+static void audio_set_progress(void *cls, uint32_t *s, uint32_t *c, uint32_t *e) {
+    (void)cls;
+    if (!s || !c || !e) return;
+    struct airplay_progress p = {*s, *c, *e, RTP_RATE};
+    send_msg(MSG_PROGRESS, &p, sizeof(p), NULL, 0);
+}
 static void display_pin(void *cls, char *pin) {
     (void)cls;
     if (pin) send_msg(MSG_PIN, NULL, 0, pin, (uint32_t)strlen(pin));
@@ -208,7 +276,17 @@ static void register_client(void *cls, const char *id, const char *pk, const cha
 }
 
 static const char *passwd(void *cls, int *len) { (void)cls; *len = 0; return NULL; }
-static void export_dacp(void *cls, const char *a, const char *d) { (void)cls; (void)a; (void)d; }
+static void export_dacp(void *cls, const char *active_remote, const char *dacp_id) {
+    (void)cls;
+    if (!active_remote || !dacp_id || !*active_remote || !*dacp_id) return;
+    size_t id_len = strlen(dacp_id), remote_len = strlen(active_remote);
+    char out[256];
+    if (id_len + 1 + remote_len > sizeof(out)) return;
+    memcpy(out, dacp_id, id_len);
+    out[id_len] = '\0';
+    memcpy(out + id_len + 1, active_remote, remote_len);
+    send_msg(MSG_REMOTE, NULL, 0, out, (uint32_t)(id_len + 1 + remote_len));
+}
 
 static void on_video_play(void *cls, const char *loc, const float start) {
     (void)cls;
@@ -384,7 +462,7 @@ int main(int argc, char **argv) {
     if (!raop) return 1;
     raop_set_log_callback(raop, log_line, NULL);
     raop_set_log_level(raop, 6);
-    if (raop_init2(raop, 0, argv[2], argv[3])) return 1;
+    if (raop_init2(raop, 1, argv[2], argv[3])) return 1;
     raop_set_plist(raop, "width", atoi(argv[4]));
     raop_set_plist(raop, "height", atoi(argv[5]));
     raop_set_plist(raop, "refreshRate", 60);

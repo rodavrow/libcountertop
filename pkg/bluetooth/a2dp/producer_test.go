@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ygelfand/libcountertop/pkg/audio/ducking"
 	speaker "github.com/ygelfand/libcountertop/pkg/audio/resample"
 	"github.com/ygelfand/libcountertop/pkg/bluetooth/sbc"
 	fixtures "github.com/ygelfand/libcountertop/pkg/bluetooth/sbc/testdata"
@@ -79,34 +78,5 @@ func TestTheSameStandingTwiceIsOnce(t *testing.T) {
 
 	if down {
 		t.Error("standing back up twice left it down")
-	}
-}
-
-func TestDuckingQuietensRatherThanStops(t *testing.T) {
-	s := testSink()
-	s.start("duck test")
-	s.resample = speaker.NewRational(44100, Rate, 2)
-
-	s.Duck(true)
-	if got := fed(t, s); got == 0 {
-		t.Error("ducking stopped the audio instead of quietening it")
-	}
-
-	s.mu.Lock()
-	gain := s.gain
-	s.mu.Unlock()
-
-	if gain != ducking.Gain(-15) {
-		t.Errorf("ducked to %v, want %v", gain, ducking.Gain(-15))
-	}
-
-	s.Duck(false)
-
-	s.mu.Lock()
-	gain = s.gain
-	s.mu.Unlock()
-
-	if gain != 1 {
-		t.Errorf("unducked to %v, want 1", gain)
 	}
 }

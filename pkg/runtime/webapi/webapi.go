@@ -30,14 +30,15 @@ const (
 )
 
 type Device struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Model   string   `json:"model"`
-	Board   string   `json:"board"`
-	Version string   `json:"version"`
-	Pages   []string `json:"pages"`
-	Screen  bool     `json:"screen"`
-	Wifi    bool     `json:"wifi"`
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Model    string   `json:"model"`
+	Board    string   `json:"board"`
+	Version  string   `json:"version"`
+	Pages    []string `json:"pages"`
+	Screen   bool     `json:"screen"`
+	Wifi     bool     `json:"wifi"`
+	Speakers bool     `json:"speakers"`
 }
 
 type States interface {
@@ -217,6 +218,11 @@ func (a *API) device(w http.ResponseWriter, _ *http.Request) {
 	d.Pages = slices.Sorted(maps.Keys(a.o.Pages))
 	d.Screen = a.o.Screen != nil
 	d.Wifi = a.o.Wifi != nil
+	if a.o.States != nil {
+		d.Speakers = slices.ContainsFunc(a.o.States.Actions(), func(act esphome.Action) bool {
+			return act.Name == "bluetooth_speakers"
+		})
+	}
 	reply(w, d)
 }
 

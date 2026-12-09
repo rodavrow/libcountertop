@@ -342,7 +342,36 @@ bluetooth:
   connected_sources: Dispositivi connessi
   group:
     bluetooth: Bluetooth
+  out:
+    also_here: Riproduci anche qui
+    autoconnect: Connetti automaticamente
+    connect: Connetti
+    connected: Connesso
+    connecting: Connessione
+    decibels: '{{.N}} dB'
+    delay: Ritardo
+    disconnect: Disconnetti
+    in_room: In questa stanza
+    offset: Regolazione del ritardo
+    media_only: Solo contenuti multimediali
+    milliseconds: '{{.N}} ms'
+    unreported: Non comunicato
+    forget: Dimentica
+    level: Livello
+    off: Non connesso
+    failed: Ricerca non riuscita
+    nearby: Nelle vicinanze
+    none: Nessuna cuffia o altoparlante trovato
+    playing: In riproduzione
+    scan: Cerca di nuovo
+    scanning: Ricerca di cuffie e altoparlanti…
   setting:
+    also_here:
+      _: Riproduci anche qui
+      help: Riproduce anche su questo dispositivo mentre suonano altoparlanti o cuffie Bluetooth
+    media_only:
+      _: Bluetooth solo contenuti multimediali
+      help: Invia agli altoparlanti Bluetooth solo musica e video; avvisi e voce restano su questo dispositivo
     proxy:
       _: Proxy Bluetooth
       help: Inoltra i dispositivi Bluetooth vicini a Home Assistant come proxy Bluetooth ESPHome
@@ -1121,6 +1150,9 @@ features:
   mealie:
     _: Mealie
     hint: Ricette e modalità cucina
+  output:
+    _: Cuffie e altoparlanti Bluetooth
+    hint: Riproduci qui l'audio di questo dispositivo
   plex:
     _: Plex
     hint: Accesso, profilo e server
@@ -1294,12 +1326,6 @@ home:
       home_after_idle:
         _: 'Tessera: torna alla home dopo il salvaschermo'
         help: Tessera torna alla pagina principale quando termina il salvaschermo
-      landscape:
-        _: 'Tessera: schermo orizzontale'
-        help: Offre a Home Assistant la schermata Tessera orizzontale sulle schede che ruotano
-      portrait:
-        _: 'Tessera: schermo verticale'
-        help: Offre a Home Assistant la schermata Tessera verticale sulle schede che ruotano
       rows:
         _: Riquadri Tessera sul lato corto
         help: Numero di riquadri Tessera lungo il lato corto dello schermo, da 1 a 12
@@ -1317,8 +1343,6 @@ home:
     columns: Lato lungo
     follow: La pagina segue il dito
     grid: Griglia
-    landscape: Abilita orizzontale
-    portrait: Abilita verticale
     return: Torna alla home dopo il salvaschermo
     rows: Lato corto
     themed: Usa il tema di questo dispositivo
@@ -1883,7 +1907,6 @@ mode:
   native: Nativa
   rings: Anelli
   tessera: Tessera
-  tessera_native: Tessera nativa
 music:
   add: Aggiungi alla coda
   albums: Album
@@ -2583,212 +2606,7 @@ system:
     hint: Convalida certificati TLS
   title: Sistema
 tessera:
-  again: Tocca di nuovo per sbloccare
-  ago: '{{.T}} fa'
-  alarm:
-    armed_away: Fuori casa
-    armed_custom_bypass: Esclusioni personalizzate
-    armed_home: In casa
-    armed_night: Notte
-    armed_vacation: Vacanza
-    cancel: Annulla
-    clear: Cancella
-    disarm: Disinserisci
-    ok: OK
-    text: Inserisci il codice di questo pannello in Home Assistant.
-  alert:
-    notification: Notifica
-  binary:
-    battery:
-      'off': Normale
-      'on': Scarica
-    battery_charging:
-      'off': Non in carica
-      'on': In carica
-    carbon_monoxide:
-      'off': Nessun rilevamento
-      'on': Rilevato
-    cold:
-      'off': Normale
-      'on': Freddo
-    connectivity:
-      'off': Disconnesso
-      'on': Connesso
-    door:
-      'off': Chiusa
-      'on': Aperta
-    garage_door:
-      'off': Chiusa
-      'on': Aperta
-    gas:
-      'off': Nessun rilevamento
-      'on': Rilevato
-    heat:
-      'off': Normale
-      'on': Caldo
-    light:
-      'off': Nessuna luce
-      'on': Luce rilevata
-    lock:
-      'off': Bloccato
-      'on': Sbloccato
-    moisture:
-      'off': Asciutto
-      'on': Bagnato
-    motion:
-      'off': Nessun rilevamento
-      'on': Rilevato
-    moving:
-      'off': Fermo
-      'on': In movimento
-    occupancy:
-      'off': Libero
-      'on': Rilevato
-    opening:
-      'off': Chiuso
-      'on': Aperto
-    plug:
-      'off': Scollegato
-      'on': Collegato
-    power:
-      'off': 'Off'
-      'on': 'On'
-    presence:
-      'off': Fuori casa
-      'on': In casa
-    problem:
-      'off': OK
-      'on': Problema
-    running:
-      'off': Non in funzione
-      'on': In funzione
-    safety:
-      'off': Sicuro
-      'on': Non sicuro
-    smoke:
-      'off': Nessun rilevamento
-      'on': Rilevato
-    sound:
-      'off': Nessun rilevamento
-      'on': Rilevato
-    tamper:
-      'off': Nessun rilevamento
-      'on': Manomissione rilevata
-    update:
-      'off': Aggiornato
-      'on': Aggiornamento disponibile
-    vibration:
-      'off': Nessun rilevamento
-      'on': Rilevata
-    window:
-      'off': Chiusa
-      'on': Aperta
-  bottom:
-    dock: Pannello pagine
-    home: Pagina home
-    'off': Niente
-  card:
-    empty: Nessuno storico per questo intervallo
-    high: Max {{.V}} alle {{.T}}
-    loading: Caricamento storico…
-    low: Min {{.V}} alle {{.T}}
-    now: Ora {{.T}}
-    since: Da {{.T}}
-  connected: Configura questo schermo in Tessera
-  empty: Configura e aggiungi riquadri a questo schermo ({{.Name}}) in Tessera.
-  enable: Attiva orizzontale o verticale in Impostazioni → Dashboard
-  energy:
-    battery: Batteria
-    grid: Rete
-    home: Casa
-    other: Altro
-    solar: Solare
-    untracked: Non tracciato
-  in: tra {{.T}}
-  install: Installa Tessera Screen Manager in Home Assistant, poi aggiungi questo schermo.
-  key:
-    activate: Attiva
-    press: Premi
-    run: Esegui
-  lapsed: Tessera non attivo
-  last:
-    date: Ultimo {{.D}}
-    time: Ultimo {{.T}}
-    yest: Ieri {{.T}}
-    yesterday: Ieri {{.T}}
-  light:
-    brightness: Luminosità
-    effect: Effetto
-    effects: Effetti
-    hue: Colore
-    lamps: Lampade
-    warmth: Temperatura colore
-  lock:
-    jammed: Inceppata
-    lock: Blocca
-    locked: Bloccata
-    locking: Blocco in corso
-    open:
-      _: Apri
-      key: Apri
-    opening: Apertura
-    unlock: Sblocca
-    unlocked: Sbloccata
-    unlocking: Sblocco in corso
-  never: Mai eseguito
-  now: Adesso
-  'off': Tessera disattivato
-  paused: In pausa {{.T}}
-  range:
-    day: 24 h
-    hour: 1 h
-    week: 7 g
-  refused: Rifiutato
-  running: In esecuzione...
-  silent: Nessuna risposta
-  sun:
-    name: Sole
-    rise: Alba {{.T}}
-    set: Tramonto {{.T}}
-  turn:
-    cover: Copertura
-    deck: Mazzo
-    fade: Dissolvenza
-    none: Nessuna
-    reveal: Rivela
-    slide: Scorrimento
-    zoom: Zoom
-  updating: Aggiornamento…
-  vacuum:
-    battery: Batteria {{.N}}%
-    dock: Base
-    locate: Trova
-    pause: Pausa
-    start: Avvia
-  waiting: Installa Tessera
-  weather:
-    clear-night: Notte serena
-    cloudy: Nuvoloso
-    daily: Giornaliera
-    exceptional: Eccezionale
-    feels: Percepita {{.T}}
-    fog: Nebbia
-    hail: Grandine
-    hourly: Oraria
-    lightning: Fulmini
-    lightning-rainy: Temporale
-    none: Nessuna previsione
-    partlycloudy: Parzialmente nuvoloso
-    pouring: Rovesci
-    pressure: Pressione {{.P}}
-    rainy: Pioggia
-    snowy: Neve
-    snowy-rainy: Neve e pioggia
-    sunny: Soleggiato
-    visibility: Visibilità {{.V}}
-    wind: Vento {{.W}}
-    windy: Ventoso
-    windy-variant: Ventoso, nuvoloso
+  starting: Avvio di Tessera in corso
 theme:
   custom:
     _: Personalizzato

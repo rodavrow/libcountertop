@@ -221,6 +221,25 @@ func (r *Radio) Speaker(ctx context.Context, name string, on Classic) error {
 	return Serve(ctx, s, on)
 }
 
+func (r *Radio) Classic(ctx context.Context, name string, on Classic) error {
+	s, err := r.Line()
+	if err != nil {
+		return err
+	}
+	if err := prepare(s, name); err != nil {
+		return err
+	}
+	if _, err := s.Command(hciWriteScanEnable, scanPage); err != nil {
+		return fmt.Errorf("ble: page scan: %w", err)
+	}
+	defer func() {
+		if _, err := s.Command(hciWriteScanEnable, scanOff); err != nil {
+			slog.Warn("could not stop answering pages", "err", err)
+		}
+	}()
+	return Serve(ctx, s, on)
+}
+
 func (r *Radio) failed(err error) error {
 	r.mu.Lock()
 	r.err = err

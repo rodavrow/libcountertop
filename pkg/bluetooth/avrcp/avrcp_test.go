@@ -621,6 +621,56 @@ func TestBlankMetadataDoesNotWipeTheScreen(t *testing.T) {
 	}
 }
 
+func TestANewTracksCoverArrivesWithItInOneRound(t *testing.T) {
+	c := New()
+	out, _ := c.Start()
+	if _, err := c.Receive(respond(out[1], Stable, PDU{
+		ID:     PDUGetElementAttributes,
+		Params: elementAttributes(attribute(AttrTitle, "Sun Ra")),
+	})); err != nil {
+		t.Fatal(err)
+	}
+
+	refresh, _ := c.Refresh()
+	if _, err := c.Receive(respond(refresh[0], Stable, PDU{
+		ID:     PDUGetElementAttributes,
+		Params: elementAttributes(attribute(AttrTitle, "Misty")),
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Receive(respond(refresh[1], Stable, PDU{
+		ID:     PDUGetElementAttributes,
+		Params: elementAttributes(attribute(AttrCoverArt, "0000002")),
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.State().Track; got.Title != "Misty" || got.Art != "0000002" {
+		t.Errorf("after one round the track is %q with cover %q", got.Title, got.Art)
+	}
+}
+
+func TestAnOlderCoverAnswerDoesNotReplaceANewerOne(t *testing.T) {
+	c := New()
+	out, _ := c.Start()
+	first := out[2]
+	refresh, _ := c.Refresh()
+	if _, err := c.Receive(respond(refresh[1], Stable, PDU{
+		ID:     PDUGetElementAttributes,
+		Params: elementAttributes(attribute(AttrCoverArt, "0000002")),
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Receive(respond(first, Stable, PDU{
+		ID:     PDUGetElementAttributes,
+		Params: elementAttributes(attribute(AttrCoverArt, "0000001")),
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.State().Track.Art; got != "0000002" {
+		t.Errorf("the cover is %q, want the newer request's", got)
+	}
+}
+
 func TestThePhoneCanSetTheVolume(t *testing.T) {
 	c := New()
 

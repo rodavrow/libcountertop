@@ -121,6 +121,23 @@ func TestOpeningTheSameProtocolTwice(t *testing.T) {
 	}
 }
 
+func TestASecondChannelOnceTheFirstIsOpen(t *testing.T) {
+	m := NewManager(895)
+	req, ours := opening(t, m, PSMAVDTP)
+	asked := only(t, answer(t, m, Connected{
+		DestinationCID: 0x0071,
+		SourceCID:      ours,
+		Result:         ConnectSuccess,
+	}.Command(req.ID)))
+	answer(t, m, Configure{DestinationCID: ours}.Command(9))
+	answer(t, m, Configured{SourceCID: ours, Result: ConfigSuccess}.Command(asked.ID))
+
+	_, media := opening(t, m, PSMAVDTP)
+	if media == ours {
+		t.Errorf("the media channel was given %#x, which signalling already has", media)
+	}
+}
+
 func TestAnAnswerToNothingIsIgnored(t *testing.T) {
 	m := NewManager(895)
 

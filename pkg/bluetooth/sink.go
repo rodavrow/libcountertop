@@ -1,8 +1,10 @@
 package bt
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/ygelfand/libcountertop/pkg/bluetooth/avdtp"
 	"github.com/ygelfand/libcountertop/pkg/bluetooth/avrcp"
@@ -15,6 +17,7 @@ import (
 type Sink struct {
 	l2      *l2cap.Manager
 	stream  *avdtp.Server
+	ask     avdtp.Client
 	remote  *avrcp.Controller
 	records []sdp.Record
 
@@ -87,10 +90,30 @@ func NewSink(name string, mtu uint16) *Sink {
 
 func (s *Sink) Endpoint() *avdtp.Endpoint { return s.stream.Endpoint(SEID) }
 
+const delayUnit = 100 * time.Microsecond
+
+func (s *Sink) Report(delay time.Duration) ([]l2cap.Frame, error) {
+	e := s.Endpoint()
+	if _, ok := avdtp.Find(e.Config, avdtp.CatDelayReporting); !ok || e.State == avdtp.Idle {
+		return nil, nil
+	}
+	ch := s.l2.Channel(s.signalling)
+	if ch == nil || ch.State != l2cap.Open {
+		return nil, fmt.Errorf("bt: the stream signalling channel is not open")
+	}
+	units := uint16(min(max(delay/delayUnit, 0), 0xffff))
+	m := s.ask.Ask(avdtp.SignalDelayReport, avdtp.AddressTo(e.Remote), byte(units>>8), byte(units))
+	return send(ch, m.Marshal()), nil
+}
+
 func (s *Sink) Receive(f l2cap.Frame) ([]l2cap.Frame, error) {
 	if f.CID == l2cap.CIDSignalling {
 		commands, err := s.l2.Handle(f)
 		s.adopt()
+		var refused l2cap.Refused
+		if errors.As(err, &refused) && refused.PSM == BrowsePSM {
+			err = nil
+		}
 
 		if len(commands) == 0 {
 			return nil, err
@@ -228,7 +251,7 @@ func (s *Sink) avctp(ch *l2cap.Channel, payload []byte) ([]l2cap.Frame, error) {
 
 	var out []l2cap.Frame
 	for _, a := range answers {
-		out = append(out, s.send(ch, a.Marshal())...)
+		out = append(out, send(ch, a.Marshal())...)
 	}
 	return out, nil
 }
@@ -257,7 +280,7 @@ func (s *Sink) browsing(ch *l2cap.Channel, payload []byte) ([]l2cap.Frame, error
 
 	var out []l2cap.Frame
 	for _, a := range answers {
-		out = append(out, s.send(ch, a.Marshal())...)
+		out = append(out, send(ch, a.Marshal())...)
 	}
 	return out, bad
 }
@@ -274,7 +297,7 @@ func (s *Sink) Control(messages []avrcp.Transport) ([]l2cap.Frame, error) {
 
 	var out []l2cap.Frame
 	for _, m := range messages {
-		out = append(out, s.send(ch, m.Marshal())...)
+		out = append(out, send(ch, m.Marshal())...)
 	}
 	return out, nil
 }
@@ -316,7 +339,7 @@ func (s *Sink) Browse(messages []avrcp.Transport) ([]l2cap.Frame, error) {
 
 	var out []l2cap.Frame
 	for _, m := range messages {
-		out = append(out, s.send(ch, m.Marshal())...)
+		out = append(out, send(ch, m.Marshal())...)
 	}
 	return out, nil
 }
@@ -355,11 +378,19 @@ func (s *Sink) Art(packet []byte) ([]l2cap.Frame, error) {
 	if ch == nil || ch.State != l2cap.Open {
 		return nil, fmt.Errorf("bt: the image channel is not open")
 	}
-	return s.send(ch, packet), nil
+	return send(ch, packet), nil
 }
 
 func (s *Sink) Attributes(ids ...uint32) ([]l2cap.Frame, error) {
 	messages, err := s.remote.Attributes(ids...)
+	if err != nil {
+		return nil, err
+	}
+	return s.Control(messages)
+}
+
+func (s *Sink) PlayItem(uid uint64, counter uint16) ([]l2cap.Frame, error) {
+	messages, err := s.remote.PlayItem(uid, counter)
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +427,7 @@ func (s *Sink) discovery(ch *l2cap.Channel, payload []byte) ([]l2cap.Frame, erro
 	if err != nil {
 		return nil, err
 	}
-	return s.send(ch, answer.Marshal()), nil
+	return send(ch, answer.Marshal()), nil
 }
 
 func (s *Sink) found(p sdp.PDU) error {
@@ -445,12 +476,14 @@ func (s *Sink) Discover(search sdp.Search) ([]l2cap.Frame, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.send(ch, p.Marshal()), nil
+	return send(ch, p.Marshal()), nil
 }
 
-func (s *Sink) answer(p sdp.PDU, mtu int) (sdp.PDU, error) {
+func (s *Sink) answer(p sdp.PDU, mtu int) (sdp.PDU, error) { return answerSDP(s.records, p, mtu) }
+
+func answerSDP(served []sdp.Record, p sdp.PDU, mtu int) (sdp.PDU, error) {
 	if p.ID == sdp.PDUServiceSearchRequest || p.ID == sdp.PDUAttributeRequest {
-		return s.answerSeparate(p, mtu), nil
+		return answerSeparate(served, p, mtu), nil
 	}
 	if p.ID != sdp.PDUSearchAttributeRequest {
 		return sdp.Error(p.Transaction, sdp.ErrorBadSyntax), nil
@@ -462,7 +495,7 @@ func (s *Sink) answer(p sdp.PDU, mtu int) (sdp.PDU, error) {
 	}
 
 	var records []sdp.Record
-	for _, r := range s.records {
+	for _, r := range served {
 		if search.Wants(r.UUIDs()) {
 			records = append(records, search.Selected(r))
 		}
@@ -482,7 +515,7 @@ func (s *Sink) signal(ch *l2cap.Channel, payload []byte) ([]l2cap.Frame, error) 
 	if answer.Signal == 0 {
 		return nil, nil
 	}
-	return s.send(ch, answer.Marshal()), nil
+	return send(ch, answer.Marshal()), nil
 }
 
 func (s *Sink) audio(payload []byte) error {
@@ -520,7 +553,7 @@ func frameLength(buf []byte) (int, bool) {
 	return n, true
 }
 
-func (s *Sink) send(ch *l2cap.Channel, payload []byte) []l2cap.Frame {
+func send(ch *l2cap.Channel, payload []byte) []l2cap.Frame {
 	mtu := int(ch.MTU)
 	if mtu <= 0 {
 		mtu = l2cap.MTUDefault

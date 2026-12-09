@@ -13,6 +13,18 @@ func TestAnAddressPrintsTheWayItIsWritten(t *testing.T) {
 	}
 }
 
+func TestAnAddressReadsBackTheWayItIsWritten(t *testing.T) {
+	got, err := Parse("66:55:44:33:22:11")
+	if err != nil || got != device {
+		t.Errorf("read %v, %v", got, err)
+	}
+	for _, bad := range []string{"", "66:55:44:33:22", "66:55:44:33:22:1g", "6:55:44:33:22:11"} {
+		if _, err := Parse(bad); err == nil {
+			t.Errorf("%q read as an address", bad)
+		}
+	}
+}
+
 func TestAnAddressTooShortToBeOne(t *testing.T) {
 	if _, ok := ParseAddr(make([]byte, 5)); ok {
 		t.Error("five bytes were read as an address")
@@ -461,6 +473,59 @@ func TestWhereAConnectionCompleteCarriesItsAddress(t *testing.T) {
 	params[0] = 0x04
 	if _, ok := Connected(params); ok {
 		t.Error("a connection that failed read as one that worked")
+	}
+}
+
+func authComplete(handle uint16, status byte) Event {
+	return Event{Code: EventAuthComplete, Params: []byte{status, byte(handle), byte(handle >> 8)}}
+}
+
+func TestALinkWeDialIsAuthenticatedThenEncrypted(t *testing.T) {
+	m := New(nil)
+
+	dial := m.Dial(device)
+	if dial.Opcode != OpCreateConnection || len(dial.Params) != 13 {
+		t.Fatalf("dialing sent %v", dial)
+	}
+	if Addr(dial.Params[:6]) != device {
+		t.Errorf("dialed %x, want %v", dial.Params[:6], device)
+	}
+
+	auth := only(t, m, connectionComplete(device, 0x0b, 0))
+	if auth.Opcode != OpAuthenticate || auth.Params[0] != 0x0b || auth.Params[1] != 0 {
+		t.Fatalf("a dialed link went on with %v, want authentication of handle 0x0b", auth)
+	}
+
+	enc := only(t, m, authComplete(0x0b, 0))
+	if enc.Opcode != OpSetEncryption || enc.Params[2] != 0x01 {
+		t.Fatalf("after authentication came %v, want encryption on", enc)
+	}
+
+	quiet(t, m, Event{Code: EventEncryptionChange, Params: []byte{0, 0x0b, 0, 1}})
+	if !m.Peer(device).Encrypted {
+		t.Error("the dialed link is not marked encrypted")
+	}
+}
+
+func TestALinkThePhoneStartsIsNotAuthenticatedByUs(t *testing.T) {
+	m := New(nil)
+	m.Dial(device)
+
+	only(t, m, connectionRequest(device, LinkACL))
+	quiet(t, m, connectionComplete(device, 0x0b, 0))
+}
+
+func TestAKeyTheSpeakerForgotIsDropped(t *testing.T) {
+	keys := Memory{device: Key{1}}
+	m := New(keys)
+	m.Dial(device)
+	only(t, m, connectionComplete(device, 0x0b, 0))
+
+	if _, err := m.Handle(authComplete(0x0b, StatusKeyMissing)); err == nil {
+		t.Error("a failed authentication was not reported")
+	}
+	if _, ok := keys[device]; ok {
+		t.Error("the key the speaker no longer has was kept")
 	}
 }
 

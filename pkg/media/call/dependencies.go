@@ -81,6 +81,7 @@ type LayerStats struct {
 type Sound interface {
 	rtc.Audio
 	Queued() int
+	Lead() time.Duration
 	Claim(string, func(context.Context) error)
 	Duck() (release func())
 	Tone(schema.Stream, float64, tone.Sound)

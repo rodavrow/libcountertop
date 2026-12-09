@@ -39,12 +39,12 @@ func same(t *testing.T, got []avrcp.Item, want ...string) {
 func TestANewListingForgetsTheOldHandles(t *testing.T) {
 	s := testSink()
 
-	s.holds(list())
+	s.holds(list(), 0)
 	s.mu.Lock()
 	s.handles = map[uint64]string{11: "2964601"}
 	s.mu.Unlock()
 
-	s.holds(list())
+	s.holds(list(), 0)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

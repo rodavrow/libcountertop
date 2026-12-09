@@ -3,14 +3,11 @@ package sendspin
 import (
 	"fmt"
 	"log/slog"
-	"math"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	ssync "github.com/Sendspin/sendspin-go/pkg/sync"
-
-	"github.com/ygelfand/libcountertop/pkg/audio/ducking"
 )
 
 const holdMax = 60 * Rate
@@ -32,7 +29,6 @@ type Output struct {
 	mu    sync.Mutex
 	ready bool
 	held  bool
-	gain  float32
 
 	base   uint64
 	played uint64
@@ -59,7 +55,7 @@ var (
 )
 
 func NewOutput(p Sink, controls ...Controls) *Output {
-	o := &Output{p: p, gain: 1}
+	o := &Output{p: p}
 	if len(controls) > 0 {
 		o.controls = controls[0]
 	}
@@ -127,12 +123,16 @@ func (o *Output) write(at int64, samples []int16) {
 		o.base = frame
 	}
 	if frame < o.base {
-		if int(o.base-frame) > o.queue.room() {
+		if o.base-frame > uint64(o.queue.room()) {
 			o.dropped.Add(1)
 			return
 		}
 		o.queue.lead(int(o.base - frame))
 		o.base = frame
+	}
+	if frame-o.base >= uint64(o.queue.capacity()) {
+		o.dropped.Add(1)
+		return
 	}
 
 	if o.queue.put(int(frame-o.base), samples) < len(samples)/Channels {
@@ -145,15 +145,14 @@ func (o *Output) frameFor(at int64) uint64 {
 		return uint64(int64(o.frame) + (at-o.at)*Rate/1e6)
 	}
 
-	ahead := time.Until(o.clock.ServerToLocalTime(at)) - o.hardwareTail()
-	o.frame = o.p.Written() + uint64(max(0, ahead.Seconds()*Rate))
+	due := o.clock.ServerToLocalTime(at)
+	o.frame = o.p.FrameAt(due)
 	o.at = at
 	o.anchored = true
 	o.played = o.frame
 
-	slog.Debug("sendspin anchored", "frame", o.frame, "ahead_ms", ahead.Milliseconds(),
-		"lead_ms", (at-o.clock.ServerMicrosNow())/1000, "written", o.p.Written(),
-		"quality", o.clock.CheckQuality())
+	slog.Debug("sendspin anchored", "frame", o.frame, "ahead_ms", time.Until(due).Milliseconds(),
+		"lead_ms", (at-o.clock.ServerMicrosNow())/1000, "quality", o.clock.CheckQuality())
 	return o.frame
 }
 
@@ -166,7 +165,7 @@ func (o *Output) Render(from uint64, buf []int16) {
 	}
 
 	if from > o.base {
-		o.queue.drop(int(from - o.base))
+		o.queue.drop(int(min(from-o.base, uint64(o.queue.frames()))))
 		o.base = from
 	}
 
@@ -174,10 +173,7 @@ func (o *Output) Render(from uint64, buf []int16) {
 		return
 	}
 	o.correct(from)
-	n := o.queue.read(buf)
-	for i := range n {
-		buf[i] = scale(buf[i], o.gain)
-	}
+	o.queue.read(buf)
 }
 
 func (o *Output) correct(from uint64) {
@@ -197,7 +193,7 @@ func (o *Output) correct(from uint64) {
 
 	want := int64(o.frame) + (now()-o.at)*Rate/1e6
 
-	off := float64(int64(from) - int64(o.hardwareTail()*Rate/time.Second) - want)
+	off := float64(int64(o.heard(from)) - want)
 	o.drift += (off - o.drift) * driftGain
 
 	if from >= o.nextReport {
@@ -205,7 +201,7 @@ func (o *Output) correct(from uint64) {
 		slog.Debug("sendspin correction", "off_ms", int64(off)*1000/Rate,
 			"drift_ms", int64(o.drift)*1000/Rate, "from", from, "want", want,
 			"anchor_frame", o.frame, "corrected", o.corrected,
-			"queued_ms", o.queue.frames()*1000/Rate)
+			"queued_ms", int64(o.queue.frames())*1000/Rate)
 	}
 
 	if off > maxSnap || off < -maxSnap {
@@ -268,7 +264,7 @@ func (o *Output) misses() (late, dropped int64) { return o.late.Load(), o.droppe
 func (o *Output) queuedMs() int {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return o.queue.frames() * 1000 / Rate
+	return int(int64(o.queue.frames()) * 1000 / Rate)
 }
 
 func (o *Output) setVolume(level int) {
@@ -295,34 +291,13 @@ func (o *Output) Stand(down bool) {
 
 func (o *Output) MixAnnouncements() bool { return true }
 
-func (o *Output) Duck(on bool) {
-	gain := float32(1)
-	if on {
-		if o.controls.Settings != nil {
-			gain = ducking.Gain(o.controls.Settings.Read().DuckDB)
-		}
+func (o *Output) heard(from uint64) uint64 {
+	if o.p == nil {
+		return from
 	}
-
-	o.mu.Lock()
-	o.gain = gain
-	o.mu.Unlock()
+	return o.p.FrameAt(time.Now())
 }
 
-func (o *Output) Requeue() {}
-
-func scale(s int16, gain float32) int16 {
-	if gain == 1 {
-		return s
-	}
-	return int16(max(math.MinInt16, min(float64(s)*float64(gain), math.MaxInt16)))
-}
-
-func (o *Output) hardwareTail() time.Duration {
-	if o.controls.HardwareTail > 0 {
-		return o.controls.HardwareTail
-	}
-	return DefaultHardwareTail
-}
 func (o *Output) volume() int {
 	if o.controls.Volume != nil {
 		return max(0, min(o.controls.Volume.Level(), 100))

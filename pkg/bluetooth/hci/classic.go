@@ -11,7 +11,9 @@ const (
 	hciWriteScanEnable    = 0x0c1a
 	hciWriteClassOfDevice = 0x0c24
 	hciWriteSimplePairing = 0x0c56
-	hciWriteEventMask     = 0x0c01
+
+	hciWriteInquiryResponse = 0x0c52
+	hciWriteEventMask       = 0x0c01
 )
 
 const (
@@ -30,6 +32,15 @@ func discoverable(s *Session, name string, on bool) error {
 		return err
 	}
 
+	if err := prepare(s, name); err != nil {
+		return err
+	}
+
+	_, err := s.Command(hciWriteScanEnable, scanDiscovery)
+	return err
+}
+
+func prepare(s *Session, name string) error {
 	if _, err := s.Command(hciWriteEventMask, eventMask[:]...); err != nil {
 		slog.Warn("the controller would not take an event mask, so pairing may not complete",
 			"err", err)
@@ -45,9 +56,44 @@ func discoverable(s *Session, name string, on bool) error {
 	if _, err := s.Command(hciWriteLocalName, localName(name)...); err != nil {
 		return fmt.Errorf("ble: the name: %w", err)
 	}
+	if _, err := s.Command(hciWriteInquiryResponse, inquiryResponse(name)...); err != nil {
+		return fmt.Errorf("ble: the inquiry response: %w", err)
+	}
+	return nil
+}
 
-	_, err := s.Command(hciWriteScanEnable, scanDiscovery)
-	return err
+const (
+	responseBytes = 240
+	eirShortName  = 0x08
+	eirFullName   = 0x09
+	fecRequired   = 0x01
+)
+
+// FEC required, then 240 bytes of length-type-data structures, zero padded.
+func inquiryResponse(name string) []byte {
+	out := make([]byte, 1+responseBytes)
+	out[0] = fecRequired
+	kind, room := byte(eirFullName), responseBytes-2
+	if len(name) > room {
+		kind, name = eirShortName, cutUTF8(name, room)
+	}
+	out[1], out[2] = byte(1+len(name)), kind
+	copy(out[3:], name)
+	return out
+}
+
+func cutUTF8(s string, most int) string {
+	cut := 0
+	for i := range s {
+		if i > most {
+			break
+		}
+		cut = i
+	}
+	if len(s) <= most {
+		return s
+	}
+	return s[:cut]
 }
 
 // The top two bits are reserved.

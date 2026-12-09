@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ygelfand/libcountertop/pkg/bluetooth/pair"
+	"github.com/ygelfand/libcountertop/pkg/media/nowplaying"
 )
 
 // Connection is an attached Bluetooth Classic peer. The address identifies the
@@ -30,14 +31,18 @@ type connectedPeer struct {
 // connections keeps one protocol stack per HCI handle. The lock serializes
 // incoming packets, link events and selection. Only active owns the PCM queue.
 type connections struct {
-	mu     sync.Mutex
-	host   *Sink
-	name   string
-	peers  map[uint16]*connectedPeer
-	send   func(uint16, []byte) error
-	volume chan struct{}
-	active atomic.Pointer[Sink]
-	manual bool
+	mu      sync.Mutex
+	host    *Sink
+	name    string
+	peers   map[uint16]*connectedPeer
+	outputs map[uint16]*output
+	dialing dialing
+	send    func(uint16, []byte) error
+	volume  chan struct{}
+	shown   atomic.Pointer[nowplaying.Now]
+	heard   atomic.Int32
+	active  atomic.Pointer[Sink]
+	manual  bool
 }
 
 func (s *Sink) connections() *connections {
@@ -107,31 +112,111 @@ func (s *Sink) SelectConnection(address string) error {
 
 func (c *connections) watchVolume(ctx context.Context) {
 	for {
+		var due <-chan time.Time
+		if at := c.positionDue(); !at.IsZero() {
+			due = time.After(time.Until(at))
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-c.volume:
-			c.mu.Lock()
-			if peer := c.active.Load(); peer != nil {
-				peer.volumed(c.host.options.Volume.Level())
-			}
-			c.mu.Unlock()
+			c.turned()
+			c.levels()
+			c.tell()
+			c.images()
+		case <-due:
+			now := c.host.options.Player.Now()
+			c.shown.Store(&now)
+			c.tell()
+		}
+	}
+}
+
+func (c *connections) positionDue() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var due time.Time
+	for _, o := range c.outputs {
+		if o.source == nil {
+			continue
+		}
+		if at := o.source.PositionDue(); !at.IsZero() && (due.IsZero() || at.Before(due)) {
+			due = at
+		}
+	}
+	return due
+}
+
+func (c *connections) images() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.send == nil {
+		return
+	}
+	for _, o := range c.outputs {
+		if o.source != nil {
+			o.signal(o.source.ImagesReady(), nil, c.send)
+		}
+	}
+}
+
+func (c *connections) turned() {
+	if v := c.heard.Swap(0); v > 0 {
+		c.host.options.Volume.Set(int(v - 1))
+	}
+}
+
+func (c *connections) poke() {
+	select {
+	case c.volume <- struct{}{}:
+	default:
+	}
+}
+
+func (c *connections) levels() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if peer := c.active.Load(); peer != nil {
+		peer.volumed(c.host.options.Volume.Level())
+	}
+	if c.send == nil {
+		return
+	}
+	level := c.host.options.Volume.Level()
+	for _, o := range c.outputs {
+		if o.source != nil {
+			o.signal(o.source.SetVolume(level), nil, c.send)
 		}
 	}
 }
 
 func (c *connections) Sending(send func(uint16, []byte) error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.send = send
 	for _, p := range c.peers {
 		p.sink.Sending(send)
+	}
+	c.mu.Unlock()
+
+	if send == nil {
+		return
+	}
+	for _, a := range c.host.wanted() {
+		if err := c.dial(a); err != nil {
+			slog.Warn("bluetooth out dialing", "address", a, "err", err)
+		}
 	}
 }
 
 func (c *connections) Event(e pair.Event) ([]pair.Command, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if e.Code == pair.EventConnectionComplete && len(e.Params) >= 9 {
+		if a, ok := pair.ParseAddr(e.Params[3:]); ok && c.dialing.address == a {
+			c.dialing = dialing{}
+			c.changed()
+		}
+	}
 	out, err := c.host.pairEvent(e)
 	if err != nil {
 		return nil, err
@@ -143,6 +228,13 @@ func (c *connections) Event(e pair.Event) ([]pair.Command, error) {
 			return out, nil
 		}
 		handle, _ := pair.Handle(e.Params)
+		if c.speaking(address) {
+			c.outputs[handle] = &output{links: c, address: address, handle: handle}
+			slog.Info("bluetooth out connected", "address", address, "handle", handle)
+			c.linked(handle)
+			c.changed()
+			return append(out, pair.RemoteName(address)), nil
+		}
 		if c.peers[handle] == nil {
 			p := &Sink{
 				options: c.host.options,
@@ -158,10 +250,22 @@ func (c *connections) Event(e pair.Event) ([]pair.Command, error) {
 			}
 		}
 		out = append(out, pair.RemoteName(address))
+	case pair.EventEncryptionChange:
+		if handle, ok := pair.Handle(e.Params); ok {
+			c.linked(handle)
+		}
 	case pair.EventRemoteName:
 		address, name, err := pair.ParseRemoteName(e.Params)
 		if err != nil {
 			return out, nil
+		}
+		for _, o := range c.outputs {
+			if o.address == address {
+				o.name = name
+				c.host.rename(address.String(), name)
+				c.changed()
+				slog.Info("bluetooth out named", "address", address, "name", name)
+			}
 		}
 		for _, p := range c.peers {
 			if p.address == address {
@@ -180,6 +284,17 @@ func (c *connections) Event(e pair.Event) ([]pair.Command, error) {
 func (c *connections) Data(handle uint16, pdu []byte) ([][]byte, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if o := c.outputs[handle]; o != nil {
+		was := o.stage()
+		replies, err := o.receive(pdu)
+		if o.stage() != was {
+			c.changed()
+		}
+		if o.source != nil && !o.source.PositionDue().IsZero() {
+			c.poke()
+		}
+		return replies, err
+	}
 	if p := c.peers[handle]; p != nil {
 		return p.sink.Data(handle, pdu)
 	}
@@ -189,6 +304,13 @@ func (c *connections) Data(handle uint16, pdu []byte) ([][]byte, error) {
 func (c *connections) Gone(handle uint16) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if o := c.outputs[handle]; o != nil {
+		delete(c.outputs, handle)
+		c.host.options.Engine.Remove(o)
+		c.changed()
+		slog.Info("bluetooth out disconnected", "address", o.address, "name", o.name)
+		return
+	}
 	p := c.peers[handle]
 	if p == nil {
 		return
@@ -202,11 +324,22 @@ func (c *connections) Gone(handle uint16) {
 	slog.Info("bluetooth source disconnected", "handle", handle)
 }
 
-func (c *connections) close() {
+func (c *connections) close() []uint16 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.activate(nil)
+	var handles []uint16
+	for h := range c.peers {
+		handles = append(handles, h)
+	}
+	for h, o := range c.outputs {
+		c.host.options.Engine.Remove(o)
+		handles = append(handles, h)
+	}
 	clear(c.peers)
+	clear(c.outputs)
+	c.changed()
+	return handles
 }
 
 func (c *connections) latest() *Sink {
@@ -280,5 +413,6 @@ func (c *connections) frame(p *Sink, frame []byte) {
 	}
 	if c.active.Load() == p {
 		p.play(frame)
+		p.reportDelay(false)
 	}
 }

@@ -12,6 +12,8 @@ type Bus struct {
 	lanes map[schema.Stream]*lane
 	src   Source
 
+	Ramp int
+
 	srcBuf []int16
 	parts  []Part
 }
@@ -26,25 +28,100 @@ type lane struct {
 	Queue
 	gain     float32
 	duck     float32
+	ducked   float32
 	muted    bool
 	heard    time.Time
 	times    int
 	channels int
 	fast     []int16
+
+	pulled uint64
+	marks  [kept]mark
+	marked int
+}
+
+const kept = 256
+
+type mark struct {
+	at     uint64
+	span   int
+	before uint64
+	got    int
+}
+
+func (l *lane) remember(m mark) {
+	l.marks[l.marked%kept] = m
+	l.marked++
+}
+
+func (l *lane) heardAt(frame uint64, channels int) uint64 {
+	for i := range min(l.marked, kept) {
+		m := l.marks[(l.marked-1-i)%kept]
+		if frame < m.at {
+			continue
+		}
+		into := (frame - m.at) * uint64(channels)
+		if m.span == 0 || into >= uint64(m.span) {
+			return m.before + uint64(m.got)
+		}
+		return m.before + uint64(m.got)*into/uint64(m.span)
+	}
+	if l.marked == 0 {
+		return 0
+	}
+	return l.marks[(l.marked-min(l.marked, kept))%kept].before
 }
 
 func (l *lane) level() float32 {
 	if l.muted {
 		return 0
 	}
-	return l.gain * l.duck
+	return l.gain
+}
+
+func advance(from, to float32, samples, ramp int) float32 {
+	if samples <= 0 || from == to {
+		return from
+	}
+	step := float32(samples)
+	if ramp > 0 {
+		step /= float32(ramp)
+	}
+	if from < to {
+		return min(from+step, to)
+	}
+	return max(from-step, to)
+}
+
+func ramp(samples []int16, from, to float32, ramp int) float32 {
+	if from == 1 && to == 1 {
+		return 1
+	}
+	step := float32(1)
+	if ramp > 0 {
+		step = 1 / float32(ramp)
+	}
+	g := from
+	for i, v := range samples {
+		switch {
+		case g < to:
+			g = min(g+step, to)
+		case g > to:
+			g = max(g-step, to)
+		}
+		samples[i] = int16(float32(v) * g)
+	}
+	return g
 }
 
 func (l *lane) next(n int) []int16 {
 	if l.times <= 1 || l.channels < 1 {
-		return l.Next(n)
+		chunk := l.Next(n)
+		l.pulled += uint64(len(chunk))
+		return chunk
 	}
 	raw := l.Next(n * l.times)
+	l.pulled += uint64(len(raw))
 	frames := len(raw) / (l.channels * l.times)
 	size := frames * l.channels
 	if cap(l.fast) < size {
@@ -75,7 +152,7 @@ func (b *Bus) held(s schema.Stream) *lane {
 	}
 	l, ok := b.lanes[s]
 	if !ok {
-		l = &lane{gain: 1, duck: 1}
+		l = &lane{gain: 1, duck: 1, ducked: 1}
 		b.lanes[s] = l
 	}
 	return l
@@ -86,8 +163,6 @@ func (b *Bus) Push(s schema.Stream, samples []int16) { b.lane(s).Push(samples) }
 func (b *Bus) Overlay(s schema.Stream, samples []int16) { b.lane(s).Overlay(samples) }
 
 func (b *Bus) Take(s schema.Stream) []int16 { return b.lane(s).Take() }
-
-func (b *Bus) Adjust(s schema.Stream, rewrite func([]int16)) { b.lane(s).Adjust(rewrite) }
 
 func (b *Bus) Clear() {
 	b.mu.Lock()
@@ -155,6 +230,18 @@ func (b *Bus) Heard(s schema.Stream, within time.Duration) bool {
 	return ok && !l.heard.IsZero() && time.Since(l.heard) <= within
 }
 
+func (b *Bus) Pulled(s schema.Stream) uint64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.held(s).pulled
+}
+
+func (b *Bus) HeardAt(s schema.Stream, frame uint64, channels int) uint64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.held(s).heardAt(frame, channels)
+}
+
 func (b *Bus) Attach(src Source) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -184,17 +271,24 @@ func (b *Bus) gather(at uint64, n int) (queued int, rendered bool) {
 		}
 		return l.level()
 	}
+	media := b.held(schema.StreamMedia)
+	from := media.ducked
 	for s, l := range b.lanes {
+		before := l.pulled
 		chunk := l.next(n)
+		l.remember(mark{at: at, span: n, before: before, got: int(l.pulled - before)})
 		queued = max(queued, len(chunk))
+		start := l.ducked
+		l.ducked = ramp(chunk, start, l.duck, b.Ramp)
+		l.ducked = advance(l.ducked, l.duck, n-len(chunk), b.Ramp)
 		if len(chunk) > 0 {
 			b.parts = append(b.parts, Part{Stream: s, Samples: chunk, Level: level(l)})
 			l.heard = now
 		}
 	}
-	src, media := b.src, level(b.held(schema.StreamMedia))
+	src, gain, duck, ramping := b.src, level(media), media.duck, b.Ramp
 	if src != nil {
-		b.held(schema.StreamMedia).heard = now
+		media.heard = now
 	}
 	b.mu.Unlock()
 
@@ -207,7 +301,8 @@ func (b *Bus) gather(at uint64, n int) (queued int, rendered bool) {
 	buf := b.srcBuf[:n]
 	clear(buf)
 	src.Render(at, buf)
-	b.parts = append(b.parts, Part{Stream: schema.StreamMedia, Samples: buf, Level: media})
+	ramp(buf, from, duck, ramping)
+	b.parts = append(b.parts, Part{Stream: schema.StreamMedia, Samples: buf, Level: gain})
 	return queued, true
 }
 

@@ -25,6 +25,29 @@ func TestTheMultiPlayerEventsAreRegisteredFor(t *testing.T) {
 	}
 }
 
+func TestAChangedNowPlayingListIsHandedOn(t *testing.T) {
+	c := New()
+	listed := 0
+	c.Listed = func() { listed++ }
+	out, _ := c.Start()
+	answers, _ := c.Receive(respond(out[0], Stable, capabilities(EventNowPlaying)))
+	registration := answers[0]
+
+	event := PDU{ID: PDURegisterNotification, Params: []byte{EventNowPlaying}}
+	if _, err := c.Receive(respond(registration, Interim, event)); err != nil {
+		t.Fatalf("the interim: %v", err)
+	}
+	if listed != 0 {
+		t.Fatalf("registering handed on %d list changes", listed)
+	}
+	if _, err := c.Receive(respond(registration, Changed, event)); err != nil {
+		t.Fatalf("the change: %v", err)
+	}
+	if listed != 1 {
+		t.Errorf("a changed list was handed on %d times", listed)
+	}
+}
+
 func TestADifferentAddressedPlayerAsksAgain(t *testing.T) {
 	c := New()
 	out, _ := c.Start()

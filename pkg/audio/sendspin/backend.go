@@ -7,14 +7,11 @@ import (
 
 	"github.com/ygelfand/libcountertop/pkg/audio/background"
 	"github.com/ygelfand/libcountertop/pkg/audio/volume"
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
-	"github.com/ygelfand/libcountertop/pkg/settings/storage"
 )
 
 const Rate = 48000
 const Channels = 2
 const Bits = 16
-const DefaultHardwareTail = 150 * time.Millisecond
 const StateOff = "off"
 const StateWaiting = "waiting"
 const StateJoined = "joined"
@@ -31,17 +28,15 @@ type Renderer interface{ Render(at uint64, out []int16) }
 type Producer = background.Producer
 type Sink interface {
 	Attach(Renderer)
-	Written() uint64
+	FrameAt(time.Time) uint64
 }
 type Arbitration interface {
 	Took(Producer)
 	Gave(Producer)
 }
 type Controls struct {
-	Volume       volume.Channel
-	Media        interface{ Mute(bool) }
-	Settings     storage.Section[schema.Media]
-	HardwareTail time.Duration
+	Volume volume.Channel
+	Media  interface{ Mute(bool) }
 }
 type Identity struct {
 	ID, Model, Manufacturer, Version string

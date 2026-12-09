@@ -2,39 +2,39 @@ package sendspin
 
 import (
 	"testing"
-
-	"github.com/ygelfand/libcountertop/pkg/audio/ducking"
-	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+	"time"
 )
 
 type fakeSink struct {
 	attached Renderer
-	written  uint64
+	heard    uint64
 }
 
-func (s *fakeSink) Attach(r Renderer) { s.attached = r }
-func (s *fakeSink) Written() uint64   { return s.written }
+func (s *fakeSink) Attach(r Renderer)        { s.attached = r }
+func (s *fakeSink) FrameAt(time.Time) uint64 { return s.heard }
+
+func TestTheFrameHeardNowComesFromTheSink(t *testing.T) {
+	sink := &fakeSink{heard: 5000}
+	o := NewOutput(sink)
+	if got := o.heard(9000); got != 5000 {
+		t.Fatalf("heard frame %d, want the sink's 5000", got)
+	}
+	sink.heard = 7200
+	if got := o.heard(9000); got != 7200 {
+		t.Errorf("a later sink frame was not followed: %d", got)
+	}
+}
+
 func TestBackendControlsRemainLiveAndVolumeIsClamped(t *testing.T) {
-	depth := -20.0
 	volume := 35
 	muted := false
 	o := NewOutput(
 		&fakeSink{},
 		Controls{
-			Settings: controlSettings{&depth},
-			Volume:   controlVolume{&volume},
-			Media:    controlMedia{&muted},
+			Volume: controlVolume{&volume},
+			Media:  controlMedia{&muted},
 		},
 	)
-	o.Duck(true)
-	if o.gain != ducking.Gain(depth) {
-		t.Fatal(o.gain)
-	}
-	depth = -6
-	o.Duck(true)
-	if o.gain != ducking.Gain(depth) {
-		t.Fatal("cached depth", o.gain)
-	}
 	o.setVolume(500)
 	if volume != 100 || o.volume() != 100 {
 		t.Fatal(volume, o.volume())
@@ -43,16 +43,7 @@ func TestBackendControlsRemainLiveAndVolumeIsClamped(t *testing.T) {
 	if !muted {
 		t.Fatal("mute did not reach the backend")
 	}
-	o.Duck(false)
-	if o.gain != 1 {
-		t.Fatal(o.gain)
-	}
 }
-
-type controlSettings struct{ depth *float64 }
-
-func (s controlSettings) Read() schema.Media             { return schema.Media{DuckDB: *s.depth} }
-func (controlSettings) Update(func(*schema.Media)) error { return nil }
 
 type controlVolume struct{ level *int }
 

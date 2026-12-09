@@ -342,7 +342,36 @@ bluetooth:
   connected_sources: Connected devices
   group:
     bluetooth: Bluetooth
+  out:
+    also_here: Also play here
+    autoconnect: Connect automatically
+    connect: Connect
+    connected: Connected
+    connecting: Connecting
+    decibels: '{{.N}} dB'
+    delay: Delay
+    disconnect: Disconnect
+    in_room: In this room
+    offset: Delay adjustment
+    media_only: Media only
+    milliseconds: '{{.N}} ms'
+    unreported: Not reported
+    forget: Forget
+    level: Level
+    off: Not connected
+    failed: Scan failed
+    nearby: Nearby
+    none: No headphones or speakers found
+    playing: Playing
+    scan: Scan again
+    scanning: Looking for headphones and speakers…
   setting:
+    also_here:
+      _: Also play here
+      help: Plays on this device too while Bluetooth speakers or headphones play
+    media_only:
+      _: Bluetooth media only
+      help: Sends only music and video to Bluetooth speakers; alerts and voice stay on this device
     proxy:
       _: Bluetooth proxy
       help: Relays nearby Bluetooth devices to Home Assistant as an ESPHome Bluetooth proxy
@@ -1127,6 +1156,9 @@ features:
   mealie:
     _: Mealie
     hint: Recipes and cook mode
+  output:
+    _: Bluetooth headphones and speakers
+    hint: Play this device's sound on them
   plex:
     _: Plex
     hint: Sign-in, profile and server
@@ -1300,12 +1332,6 @@ home:
       home_after_idle:
         _: 'Tessera: back to the home page after the screensaver'
         help: Tessera returns to its home page when the screen saver ends
-      landscape:
-        _: 'Tessera: landscape screen'
-        help: Offers the landscape Tessera screen to Home Assistant on boards that turn
-      portrait:
-        _: 'Tessera: portrait screen'
-        help: Offers the portrait Tessera screen to Home Assistant on boards that turn
       rows:
         _: Tessera tiles along the short side
         help: Number of Tessera tiles along the screen's short side, 1 to 12
@@ -1323,8 +1349,6 @@ home:
     columns: Long side
     follow: Page follows finger
     grid: Grid
-    landscape: Enable landscape
-    portrait: Enable portrait
     return: Go back to the home page after the screensaver
     rows: Short side
     themed: Use this device's theme
@@ -1889,7 +1913,6 @@ mode:
   native: Native
   rings: Rings
   tessera: Tessera
-  tessera_native: Tessera native
 music:
   add: Add to queue
   albums: Albums
@@ -2596,212 +2619,7 @@ system:
     hint: TLS certificate validation
   title: System
 tessera:
-  again: Tap again to unlock
-  ago: '{{.T}} ago'
-  alarm:
-    armed_away: Away
-    armed_custom_bypass: Custom bypass
-    armed_home: Home
-    armed_night: Night
-    armed_vacation: Vacation
-    cancel: Cancel
-    clear: Clear
-    disarm: Disarm
-    ok: OK
-    text: Enter this panel's code in Home Assistant.
-  alert:
-    notification: Notification
-  binary:
-    battery:
-      'off': Normal
-      'on': Low
-    battery_charging:
-      'off': Not charging
-      'on': Charging
-    carbon_monoxide:
-      'off': Clear
-      'on': Detected
-    cold:
-      'off': Normal
-      'on': Cold
-    connectivity:
-      'off': Disconnected
-      'on': Connected
-    door:
-      'off': Closed
-      'on': Open
-    garage_door:
-      'off': Closed
-      'on': Open
-    gas:
-      'off': Clear
-      'on': Detected
-    heat:
-      'off': Normal
-      'on': Hot
-    light:
-      'off': No light
-      'on': Light detected
-    lock:
-      'off': Locked
-      'on': Unlocked
-    moisture:
-      'off': Dry
-      'on': Wet
-    motion:
-      'off': Clear
-      'on': Detected
-    moving:
-      'off': Not moving
-      'on': Moving
-    occupancy:
-      'off': Clear
-      'on': Detected
-    opening:
-      'off': Closed
-      'on': Open
-    plug:
-      'off': Unplugged
-      'on': Plugged in
-    power:
-      'off': 'Off'
-      'on': 'On'
-    presence:
-      'off': Away
-      'on': Home
-    problem:
-      'off': OK
-      'on': Problem
-    running:
-      'off': Not running
-      'on': Running
-    safety:
-      'off': Safe
-      'on': Unsafe
-    smoke:
-      'off': Clear
-      'on': Detected
-    sound:
-      'off': Clear
-      'on': Detected
-    tamper:
-      'off': Clear
-      'on': Tampering detected
-    update:
-      'off': Up-to-date
-      'on': Update available
-    vibration:
-      'off': Clear
-      'on': Detected
-    window:
-      'off': Closed
-      'on': Open
-  bottom:
-    dock: Page panel
-    home: Home page
-    'off': Nothing
-  card:
-    empty: No history for this range
-    high: High {{.V}} at {{.T}}
-    loading: Loading history…
-    low: Low {{.V}} at {{.T}}
-    now: Now {{.T}}
-    since: Since {{.T}}
-  connected: Set up this screen in Tessera
-  empty: Configure and add tiles to this screen ({{.Name}}) in Tessera.
-  enable: Turn on landscape or portrait in Settings → Dashboard
-  energy:
-    battery: Battery
-    grid: Grid
-    home: Home
-    other: Other
-    solar: Solar
-    untracked: Untracked
-  in: in {{.T}}
-  install: Install Tessera Screen Manager in Home Assistant, then add this screen to it.
-  key:
-    activate: Activate
-    press: Press
-    run: Run
-  lapsed: Tessera not active
-  last:
-    date: Last {{.D}}
-    time: Last {{.T}}
-    yest: Yest. {{.T}}
-    yesterday: Yesterday {{.T}}
-  light:
-    brightness: Brightness
-    effect: Effect
-    effects: Effects
-    hue: Color
-    lamps: Lamps
-    warmth: Color temperature
-  lock:
-    jammed: Jammed
-    lock: Lock
-    locked: Locked
-    locking: Locking
-    open:
-      _: Open
-      key: Open
-    opening: Opening
-    unlock: Unlock
-    unlocked: Unlocked
-    unlocking: Unlocking
-  never: Never run
-  now: Just now
-  'off': Tessera is off
-  paused: Paused {{.T}}
-  range:
-    day: 24 h
-    hour: 1 h
-    week: 7 d
-  refused: Refused
-  running: Running...
-  silent: No answer
-  sun:
-    name: Sun
-    rise: Sunrise {{.T}}
-    set: Sunset {{.T}}
-  turn:
-    cover: Cover
-    deck: Deck
-    fade: Fade
-    none: None
-    reveal: Reveal
-    slide: Slide
-    zoom: Zoom
-  updating: Updating…
-  vacuum:
-    battery: Battery {{.N}}%
-    dock: Dock
-    locate: Locate
-    pause: Pause
-    start: Start
-  waiting: Install Tessera
-  weather:
-    clear-night: Clear night
-    cloudy: Cloudy
-    daily: Daily
-    exceptional: Exceptional
-    feels: Feels like {{.T}}
-    fog: Fog
-    hail: Hail
-    hourly: Hourly
-    lightning: Lightning
-    lightning-rainy: Lightning, rainy
-    none: No forecast
-    partlycloudy: Partly cloudy
-    pouring: Pouring
-    pressure: Pressure {{.P}}
-    rainy: Rainy
-    snowy: Snowy
-    snowy-rainy: Snowy, rainy
-    sunny: Sunny
-    visibility: Visibility {{.V}}
-    wind: Wind {{.W}}
-    windy: Windy
-    windy-variant: Windy, cloudy
+  starting: Tessera is starting
 theme:
   custom:
     _: Custom

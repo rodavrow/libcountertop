@@ -342,7 +342,36 @@ bluetooth:
   connected_sources: Verbonden apparaten
   group:
     bluetooth: Bluetooth
+  out:
+    also_here: Ook hier afspelen
+    autoconnect: Automatisch verbinden
+    connect: Verbinden
+    connected: Verbonden
+    connecting: Bezig met verbinden
+    decibels: '{{.N}} dB'
+    delay: Vertraging
+    disconnect: Verbinding verbreken
+    in_room: In deze kamer
+    offset: Vertragingscorrectie
+    media_only: Alleen media
+    milliseconds: '{{.N}} ms'
+    unreported: Niet gemeld
+    forget: Vergeten
+    level: Niveau
+    off: Niet verbonden
+    failed: Zoeken mislukt
+    nearby: In de buurt
+    none: Geen koptelefoons of speakers gevonden
+    playing: Speelt af
+    scan: Opnieuw zoeken
+    scanning: Zoeken naar koptelefoons en speakers…
   setting:
+    also_here:
+      _: Ook hier afspelen
+      help: Speelt ook op dit apparaat terwijl Bluetooth-speakers of koptelefoons spelen
+    media_only:
+      _: Bluetooth alleen media
+      help: Stuurt alleen muziek en video naar Bluetooth-speakers; meldingen en spraak blijven op dit apparaat
     proxy:
       _: Bluetooth-proxy
       help: Stuurt Bluetooth-apparaten in de buurt door naar Home Assistant als ESPHome-Bluetooth-proxy
@@ -1121,6 +1150,9 @@ features:
   mealie:
     _: Mealie
     hint: Recepten en kookmodus
+  output:
+    _: Bluetooth-koptelefoons en -speakers
+    hint: Speel het geluid van dit apparaat erop af
   plex:
     _: Plex
     hint: Inloggen, profiel en server
@@ -1294,12 +1326,6 @@ home:
       home_after_idle:
         _: 'Tessera: terug naar de startpagina na de schermbeveiliging'
         help: Tessera keert terug naar de startpagina als de schermbeveiliging eindigt
-      landscape:
-        _: 'Tessera: liggend scherm'
-        help: Biedt het liggende Tessera-scherm aan Home Assistant aan op boards die draaien
-      portrait:
-        _: 'Tessera: staand scherm'
-        help: Biedt het staande Tessera-scherm aan Home Assistant aan op boards die draaien
       rows:
         _: Tessera-tegels langs de korte kant
         help: Aantal Tessera-tegels langs de korte kant van het scherm, 1 tot 12
@@ -1317,8 +1343,6 @@ home:
     columns: Lange kant
     follow: Pagina volgt vinger
     grid: Raster
-    landscape: Liggend inschakelen
-    portrait: Staand inschakelen
     return: Terug naar de startpagina na de schermbeveiliging
     rows: Korte kant
     themed: Thema van dit apparaat gebruiken
@@ -1883,7 +1907,6 @@ mode:
   native: Eigen
   rings: Rings
   tessera: Tessera
-  tessera_native: Tessera eigen
 music:
   add: Aan wachtrij toevoegen
   albums: Albums
@@ -2581,212 +2604,7 @@ system:
     hint: TLS-certificaatcontrole
   title: Systeem
 tessera:
-  again: Tik nogmaals om te ontgrendelen
-  ago: '{{.T}} geleden'
-  alarm:
-    armed_away: Afwezig
-    armed_custom_bypass: Eigen overbrugging
-    armed_home: Thuis
-    armed_night: Nacht
-    armed_vacation: Vakantie
-    cancel: Annuleren
-    clear: Wissen
-    disarm: Uitschakelen
-    ok: OK
-    text: Voer de code van dit paneel in Home Assistant in.
-  alert:
-    notification: Melding
-  binary:
-    battery:
-      'off': Normaal
-      'on': Laag
-    battery_charging:
-      'off': Laadt niet
-      'on': Laadt
-    carbon_monoxide:
-      'off': Vrij
-      'on': Gedetecteerd
-    cold:
-      'off': Normaal
-      'on': Koud
-    connectivity:
-      'off': Verbroken
-      'on': Verbonden
-    door:
-      'off': Dicht
-      'on': Open
-    garage_door:
-      'off': Dicht
-      'on': Open
-    gas:
-      'off': Vrij
-      'on': Gedetecteerd
-    heat:
-      'off': Normaal
-      'on': Heet
-    light:
-      'off': Geen licht
-      'on': Licht gedetecteerd
-    lock:
-      'off': Vergrendeld
-      'on': Ontgrendeld
-    moisture:
-      'off': Droog
-      'on': Nat
-    motion:
-      'off': Vrij
-      'on': Gedetecteerd
-    moving:
-      'off': Beweegt niet
-      'on': Beweegt
-    occupancy:
-      'off': Vrij
-      'on': Gedetecteerd
-    opening:
-      'off': Dicht
-      'on': Open
-    plug:
-      'off': Niet aangesloten
-      'on': Aangesloten
-    power:
-      'off': Uit
-      'on': Aan
-    presence:
-      'off': Afwezig
-      'on': Thuis
-    problem:
-      'off': OK
-      'on': Probleem
-    running:
-      'off': Draait niet
-      'on': Draait
-    safety:
-      'off': Veilig
-      'on': Onveilig
-    smoke:
-      'off': Vrij
-      'on': Gedetecteerd
-    sound:
-      'off': Stil
-      'on': Gedetecteerd
-    tamper:
-      'off': Vrij
-      'on': Sabotage gedetecteerd
-    update:
-      'off': Actueel
-      'on': Update beschikbaar
-    vibration:
-      'off': Vrij
-      'on': Gedetecteerd
-    window:
-      'off': Dicht
-      'on': Open
-  bottom:
-    dock: Paginapaneel
-    home: Startpagina
-    'off': Niets
-  card:
-    empty: Geen geschiedenis voor deze periode
-    high: Hoog {{.V}} om {{.T}}
-    loading: Geschiedenis laden…
-    low: Laag {{.V}} om {{.T}}
-    now: Nu {{.T}}
-    since: Sinds {{.T}}
-  connected: Stel dit scherm in via Tessera
-  empty: Configureer dit scherm ({{.Name}}) in Tessera en voeg tegels toe.
-  enable: Zet liggend of staand aan via Instellingen → Dashboard
-  energy:
-    battery: Batterij
-    grid: Net
-    home: Huis
-    other: Overig
-    solar: Zon
-    untracked: Niet gemeten
-  in: over {{.T}}
-  install: Installeer Tessera Screen Manager in Home Assistant en voeg dit scherm eraan toe.
-  key:
-    activate: Activeren
-    press: Drukken
-    run: Uitvoeren
-  lapsed: Tessera niet actief
-  last:
-    date: Laatst {{.D}}
-    time: Laatst {{.T}}
-    yest: Gist. {{.T}}
-    yesterday: Gisteren {{.T}}
-  light:
-    brightness: Helderheid
-    effect: Effect
-    effects: Effecten
-    hue: Kleur
-    lamps: Lampen
-    warmth: Kleurtemperatuur
-  lock:
-    jammed: Geblokkeerd
-    lock: Vergrendelen
-    locked: Vergrendeld
-    locking: Vergrendelen…
-    open:
-      _: Openen
-      key: Openen
-    opening: Openen…
-    unlock: Ontgrendelen
-    unlocked: Ontgrendeld
-    unlocking: Ontgrendelen…
-  never: Nooit uitgevoerd
-  now: Zojuist
-  'off': Tessera staat uit
-  paused: Gepauzeerd {{.T}}
-  range:
-    day: 24 u
-    hour: 1 u
-    week: 7 d
-  refused: Geweigerd
-  running: Bezig...
-  silent: Geen antwoord
-  sun:
-    name: Zon
-    rise: Zonsopkomst {{.T}}
-    set: Zonsondergang {{.T}}
-  turn:
-    cover: Bedekken
-    deck: Stapel
-    fade: Vervagen
-    none: Geen
-    reveal: Onthullen
-    slide: Schuiven
-    zoom: Zoom
-  updating: Bijwerken…
-  vacuum:
-    battery: Batterij {{.N}}%
-    dock: Station
-    locate: Zoeken
-    pause: Pauze
-    start: Start
-  waiting: Tessera installeren
-  weather:
-    clear-night: Heldere nacht
-    cloudy: Bewolkt
-    daily: Dagelijks
-    exceptional: Uitzonderlijk
-    feels: Voelt als {{.T}}
-    fog: Mist
-    hail: Hagel
-    hourly: Per uur
-    lightning: Onweer
-    lightning-rainy: Onweer, regen
-    none: Geen verwachting
-    partlycloudy: Half bewolkt
-    pouring: Stortregen
-    pressure: Luchtdruk {{.P}}
-    rainy: Regenachtig
-    snowy: Sneeuw
-    snowy-rainy: Natte sneeuw
-    sunny: Zonnig
-    visibility: Zicht {{.V}}
-    wind: Wind {{.W}}
-    windy: Winderig
-    windy-variant: Winderig, bewolkt
+  starting: Tessera wordt gestart
 theme:
   custom:
     _: Eigen

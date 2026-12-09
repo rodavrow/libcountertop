@@ -1,15 +1,15 @@
 package background
 
 import (
+	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
 type producer struct {
-	mu       sync.Mutex
-	down     bool
-	ducked   bool
-	requeues int
+	mu   sync.Mutex
+	down bool
 }
 
 func (p *producer) Stand(down bool) {
@@ -18,34 +18,27 @@ func (p *producer) Stand(down bool) {
 	p.down = down
 }
 
-func (p *producer) Duck(on bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.ducked = on
-}
-
-func (p *producer) Requeue() {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.requeues++
-}
-
-func (p *producer) requeued() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.requeues
-}
-
 func (p *producer) held() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.down
 }
 
-func (p *producer) quiet() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.ducked
+type speaker struct {
+	ducked atomic.Bool
+	told   atomic.Int32
+}
+
+func (s *speaker) duck(on bool) {
+	s.ducked.Store(on)
+	s.told.Add(1)
+}
+
+func (s *speaker) quiet() bool { return s.ducked.Load() }
+
+func arbiter() (*Arbiter, *speaker) {
+	s := &speaker{}
+	return &Arbiter{Ducked: s.duck}, s
 }
 
 func TestNewestProducerIsTheOneHeard(t *testing.T) {
@@ -119,62 +112,64 @@ func TestTheHoldWinsOverAHandover(t *testing.T) {
 	}
 }
 
-func TestDuckingReachesTheOnesWaiting(t *testing.T) {
-	a := &Arbiter{}
-	group, track := &producer{}, &producer{}
-	a.Took(group)
-	a.Took(track)
+func TestDuckingTellsTheSpeakerOnceEachWay(t *testing.T) {
+	a, s := arbiter()
+	a.Took(&producer{})
+	a.Took(&producer{})
 
 	release := a.Duck()
-	if !group.quiet() || !track.quiet() {
-		t.Error("ducking a turn missed a producer")
+	if !s.quiet() || s.told.Load() != 1 {
+		t.Errorf("ducked %v after %d calls, want ducked after one", s.quiet(), s.told.Load())
 	}
 
 	release()
-	if group.quiet() || track.quiet() {
-		t.Error("the turn ended and something stayed quiet")
+	if s.quiet() || s.told.Load() != 2 {
+		t.Errorf("ducked %v after %d calls, want unducked after two", s.quiet(), s.told.Load())
 	}
 }
 
-func TestOnlyTheProducerBeingHeardRescalesWhatIsQueued(t *testing.T) {
-	a := &Arbiter{}
+func TestPlayingFollowsWhatIsHeardAndWhetherItIsPaused(t *testing.T) {
+	var said []bool
+	a := &Arbiter{Sounding: func(on bool) { said = append(said, on) }}
+	track := &producer{}
+
+	a.Took(track)
+	a.Paused(track, true)
+	a.Paused(track, false)
+	a.Gave(track)
+	a.Hold(Shared)
+	a.Hold(Free)
+
+	want := []bool{true, false, true, false, true, false}
+	if !slices.Equal(said, want) {
+		t.Errorf("told %v, want %v", said, want)
+	}
+}
+
+func TestAPausedProducerUnderneathDoesNotCount(t *testing.T) {
+	var on bool
+	a := &Arbiter{Sounding: func(v bool) { on = v }}
 	group, track := &producer{}, &producer{}
 	a.Took(group)
 	a.Took(track)
-
-	a.Duck()
-
-	if got := track.requeued(); got != 1 {
-		t.Errorf("the audible producer requeued %d times, want 1", got)
+	a.Paused(group, true)
+	if !on {
+		t.Error("pausing what is underneath silenced the track being heard")
 	}
-	if got := group.requeued(); got != 0 {
-		t.Errorf("a waiting producer requeued %d times, want 0", got)
-	}
-}
-
-func TestNothingIsRescaledWhenTheTurnEnds(t *testing.T) {
-	a := &Arbiter{}
-	track := &producer{}
-	a.Took(track)
-
-	release := a.Duck()
-	before := track.requeued()
-	release()
-
-	if got := track.requeued(); got != before {
-		t.Errorf("unducking requeued: %d then %d", before, got)
+	a.Paused(track, true)
+	if on {
+		t.Error("with the heard track paused, the arbiter still says playing")
 	}
 }
 
-func TestAProducerStartingMidTurnArrivesQuiet(t *testing.T) {
-	a := &Arbiter{}
+func TestAProducerStartingMidTurnLeavesTheDuckAlone(t *testing.T) {
+	a, s := arbiter()
 	a.Duck()
 
-	track := &producer{}
-	a.Took(track)
+	a.Took(&producer{})
 
-	if !track.quiet() {
-		t.Error("a track that started mid-turn came in at full volume")
+	if !s.quiet() || s.told.Load() != 1 {
+		t.Error("a track that started mid-turn changed the duck")
 	}
 }
 

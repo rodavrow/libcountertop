@@ -36,6 +36,10 @@ type Placer interface {
 	Place() (at time.Duration, ok bool)
 }
 
+type Artwork interface {
+	Artwork() []byte
+}
+
 type Failer interface {
 	Fail(err error)
 }

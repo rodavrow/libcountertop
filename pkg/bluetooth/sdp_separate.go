@@ -7,7 +7,7 @@ import (
 )
 
 // Some hosts, including macOS, search for handles before reading attributes.
-func (s *Sink) answerSeparate(p sdp.PDU, mtu int) sdp.PDU {
+func answerSeparate(served []sdp.Record, p sdp.PDU, mtu int) sdp.PDU {
 	bad := func(code uint16) sdp.PDU { return sdp.Error(p.Transaction, code) }
 	var search sdp.Search
 	var body []byte
@@ -35,7 +35,7 @@ func (s *Sink) answerSeparate(p sdp.PDU, mtu int) sdp.PDU {
 			return bad(sdp.ErrorBadContinuation)
 		}
 		search.Continuation = state[1:]
-		for _, r := range s.records {
+		for _, r := range served {
 			if !search.Wants(r.UUIDs()) {
 				continue
 			}
@@ -67,7 +67,7 @@ func (s *Sink) answerSeparate(p sdp.PDU, mtu int) sdp.PDU {
 			return bad(sdp.ErrorBadSyntax)
 		}
 		var found bool
-		for _, r := range s.records {
+		for _, r := range served {
 			h, ok := r.Attribute(sdp.AttrRecordHandle)
 			if !ok {
 				continue

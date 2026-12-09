@@ -3,13 +3,14 @@ package sdp
 import "sort"
 
 const (
-	UUIDL2CAP      = 0x0100
-	UUIDAVDTP      = 0x0019
-	UUIDAVCTP      = 0x0017
-	UUIDOBEX       = 0x0008
-	UUIDAudioSink  = 0x110b
-	UUIDA2DP       = 0x110d
-	UUIDBrowseRoot = 0x1002
+	UUIDL2CAP       = 0x0100
+	UUIDAVDTP       = 0x0019
+	UUIDAVCTP       = 0x0017
+	UUIDOBEX        = 0x0008
+	UUIDAudioSink   = 0x110b
+	UUIDAudioSource = 0x110a
+	UUIDA2DP        = 0x110d
+	UUIDBrowseRoot  = 0x1002
 
 	UUIDAVRemoteControlTarget     = 0x110c
 	UUIDAVRemoteControl           = 0x110e
@@ -29,6 +30,8 @@ const (
 )
 
 const (
+	FeatureSourcePlayer = 1 << 0
+
 	FeatureHeadphone = 1 << 0
 	FeatureSpeaker   = 1 << 1
 	FeatureRecorder  = 1 << 2
@@ -70,10 +73,18 @@ func (r Record) Element() Element {
 }
 
 func AudioSink(handle uint32, name string, psm uint16, features uint16) Record {
+	return audio(handle, UUIDAudioSink, name, psm, features)
+}
+
+func AudioSource(handle uint32, name string, psm uint16, features uint16) Record {
+	return audio(handle, UUIDAudioSource, name, psm, features)
+}
+
+func audio(handle uint32, class uint16, name string, psm uint16, features uint16) Record {
 	return Record{
 		{ID: AttrRecordHandle, Value: Uint32(handle)},
 
-		{ID: AttrServiceClasses, Value: Sequence(UUID16(UUIDAudioSink))},
+		{ID: AttrServiceClasses, Value: Sequence(UUID16(class))},
 
 		// Innermost protocol last; L2CAP carries the PSM as a parameter.
 		{ID: AttrProtocols, Value: Sequence(
@@ -182,6 +193,31 @@ func RemoteControl(
 			Sequence(UUID16(UUIDAVCTP), Uint16(AVCTPVersion)),
 		),
 	)})
+}
+
+func CoverArt(r Record, psm uint16) Record {
+	art := Sequence(
+		Sequence(UUID16(UUIDL2CAP), Uint16(psm)),
+		Sequence(UUID16(UUIDOBEX)),
+	)
+	out := make(Record, 0, len(r)+1)
+	added := false
+	for _, a := range r {
+		switch a.ID {
+		case AttrFeatures:
+			if v, ok := a.Value.Uint(); ok {
+				a.Value = Uint16(uint16(v) | FeatureImage)
+			}
+		case AttrMoreProtocols:
+			a.Value = Sequence(append(append([]Element{}, a.Value.Children...), art)...)
+			added = true
+		}
+		out = append(out, a)
+	}
+	if !added {
+		out = append(out, Attribute{ID: AttrMoreProtocols, Value: Sequence(art)})
+	}
+	return out
 }
 
 func PSM(protocols Element) (uint16, bool) {

@@ -26,7 +26,24 @@ export type Device = {
   pages: string[] | null;
   screen: boolean;
   wifi: boolean;
+  speakers: boolean;
 };
+
+export type Speaker = {
+  address: string;
+  name: string;
+  stage: string;
+  linked: boolean;
+  playing: boolean;
+  autoconnect: boolean;
+  level: number;
+  in_room: boolean;
+  offset: number;
+  delay: number;
+  absolute: boolean;
+};
+
+export type Nearby = { address: string; name: string; rssi: number; audio: boolean };
 
 export type WifiMove = { ssid: string; until: string; moving: boolean; failed?: string };
 export type WifiState = { network: string; move?: WifiMove; now: string };
@@ -179,6 +196,19 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ args }),
     }),
+  speakers: () =>
+    call<{ answer: { speakers: Speaker[] | null } }>("/actions/bluetooth_speakers", json({ args: {} })).then(
+      (r) => r.answer.speakers ?? [],
+    ),
+  scanSpeakers: () =>
+    call<{ answer: { found: Nearby[] | null } }>("/actions/bluetooth_speaker_scan", {
+      ...json({ args: { seconds: 10 } }),
+      signal: AbortSignal.timeout(40000),
+    }).then((r) => r.answer.found ?? []),
+  speaker: (action: "connect" | "disconnect" | "forget", address: string) =>
+    call<unknown>(`/actions/bluetooth_speaker_${action}`, json({ args: { address } })),
+  setSpeaker: (address: string, setting: string, value: string) =>
+    call<unknown>("/actions/bluetooth_speaker_set", json({ args: { address, setting, value } })),
   callView: () => call<CallView>("/call/"),
   dial: (peer: string, video: boolean) => post("/call/dial", { peer, video }),
   answer: () => post("/call/answer"),

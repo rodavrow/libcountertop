@@ -1,11 +1,8 @@
 package sendspin
 
-import (
-	"testing"
-	"time"
-)
+import "testing"
 
-const tailFrames = int64(DefaultHardwareTail * Rate / time.Second)
+const tailFrames = int64(0)
 
 func anchored(t *testing.T) *Output {
 	t.Helper()
@@ -53,6 +50,24 @@ func TestAChunkLandsOnTheFrameItsTimestampAsksFor(t *testing.T) {
 	}
 	if got := rendered(o, 1480, 10)[0]; got != 500 {
 		t.Errorf("at the placed frame = %d, want 500", got)
+	}
+}
+
+func TestANewStreamAfterADayHoldsOnlyItsOwnAudio(t *testing.T) {
+	o := anchored(t)
+	o.write(microsFor(0), tone(4800, 900))
+	o.reset()
+
+	const day = 1<<63 + 7469580288
+	o.Render(day, frames(10))
+	o.anchored, o.frame, o.at, o.played = true, day+31256, 0, day+31256
+	o.write(microsFor(0), tone(10, 400))
+
+	if got := o.queue.frames(); got != 10 {
+		t.Fatalf("the queue holds %d frames after one 10-frame chunk", got)
+	}
+	if got := rendered(o, day+31256, 10)[0]; got != 400 {
+		t.Errorf("the new stream's first frame = %d, want 400", got)
 	}
 }
 
@@ -128,16 +143,6 @@ func TestAbsurdlyDistantAudioIsRefused(t *testing.T) {
 	}
 	if n := o.queue.frames(); n != 0 {
 		t.Errorf("held %d frames, want none", n)
-	}
-}
-
-func TestDuckingAppliesAsFramesAreRendered(t *testing.T) {
-	o := anchored(t)
-	o.write(microsFor(0), tone(10, 1000))
-	o.gain = 0.5
-
-	if got := rendered(o, 1000, 10)[0]; got != 500 {
-		t.Errorf("ducked = %d, want 500", got)
 	}
 }
 

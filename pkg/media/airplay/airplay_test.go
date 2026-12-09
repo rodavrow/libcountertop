@@ -8,7 +8,10 @@ import (
 	"image"
 	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -155,10 +158,41 @@ type output struct {
 	ended           func()
 	width, height   int
 	restarts        int
+	changed         int
+	paused, resumed int
 }
 
-func (o *output) Play(src playback.Source) { o.played = append(o.played, src) }
-func (o *output) Stop(src playback.Source) { o.stopped = append(o.stopped, src) }
+func (o *output) Pause(playback.Source)  { o.paused++ }
+func (o *output) Resume(playback.Source) { o.resumed++ }
+
+func TestAFlushPausesThePlayerAndAudioBringsItBack(t *testing.T) {
+	s, out, _ := screeningRig(t)
+	snd := newSound("mac", 48000, 2, schema.AirPlayInstant, func() {})
+	s.playing, s.output = snd, out
+	snd.placed(progress{at: 10 * time.Second, length: time.Minute}, time.Now())
+
+	s.handle(context.Background(), message{kind: msgFlush})
+	if out.paused != 1 {
+		t.Fatalf("a flush paused the player %d times", out.paused)
+	}
+	frozen, _ := snd.Place()
+	time.Sleep(30 * time.Millisecond)
+	if later, _ := snd.Place(); later != frozen {
+		t.Errorf("the position moved from %v to %v while paused", frozen, later)
+	}
+
+	s.handle(context.Background(), audioMessage(0))
+	if out.resumed != 1 {
+		t.Errorf("audio after a flush resumed the player %d times", out.resumed)
+	}
+	if again, _ := snd.Place(); again < frozen || again > frozen+10*time.Millisecond {
+		t.Errorf("resumed at %v, want about %v", again, frozen)
+	}
+}
+
+func (o *output) Play(src playback.Source)    { o.played = append(o.played, src) }
+func (o *output) Stop(src playback.Source)    { o.stopped = append(o.stopped, src) }
+func (o *output) Changed(src playback.Source) { o.changed++ }
 
 func screeningRig(t *testing.T) (*screening, *output, *os.File) {
 	t.Helper()
@@ -320,16 +354,17 @@ func audioMessage(due time.Duration) message {
 func TestSyncedAudioWaitsForItsTime(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {
-		mode    schema.AirPlayAudioMode
-		latency time.Duration
-		want    int
+		mode schema.AirPlayAudioMode
+		lead time.Duration
+		want int
 	}{
 		{schema.AirPlaySynced, 0, 0},
+		{schema.AirPlaySynced, 250 * time.Millisecond, 0},
 		{schema.AirPlaySynced, time.Second, 4},
 		{schema.AirPlayInstant, 0, 4},
 	} {
 		s := newSound("mac", 48000, 2, tc.mode, func() {})
-		s.latency = tc.latency
+		s.lead = func() time.Duration { return tc.lead }
 		a, err := audioOf(audioMessage(time.Second).payload)
 		if err != nil {
 			t.Fatal(err)
@@ -337,7 +372,7 @@ func TestSyncedAudioWaitsForItsTime(t *testing.T) {
 		s.hear(a)
 		pcm := make([]int16, 8)
 		if n, err := s.Read(ctx, pcm); err != nil || n != tc.want {
-			t.Errorf("%s %v: Read = %d (%v), want %d", tc.mode, tc.latency, n, err, tc.want)
+			t.Errorf("%s %v: Read = %d (%v), want %d", tc.mode, tc.lead, n, err, tc.want)
 		}
 	}
 }
@@ -604,5 +639,135 @@ func TestACodeIsShownUntilTheSenderPairs(t *testing.T) {
 	s.hideCode()
 	if released != 2 {
 		t.Error("a released code was released again")
+	}
+}
+
+func progressMessage(start, current, end, rate uint32) message {
+	p := binary.LittleEndian.AppendUint32(nil, start)
+	p = binary.LittleEndian.AppendUint32(p, current)
+	p = binary.LittleEndian.AppendUint32(p, end)
+	return message{kind: msgProgress, payload: binary.LittleEndian.AppendUint32(p, rate)}
+}
+
+func TestAudioShowsWhatTheSenderDescribes(t *testing.T) {
+	s, out, _ := screeningRig(t)
+	ctx := context.Background()
+	s.handle(ctx, message{kind: msgSound})
+	s.handle(ctx, message{kind: msgMetadata, payload: []byte("Song\x00Band\x00Record")})
+	s.handle(ctx, message{kind: msgCoverart, payload: []byte{0xff, 0xd8, 0xff}})
+	s.handle(ctx, progressMessage(1000, 1000+44100*30, 1000+44100*200, 44100))
+
+	snd := out.played[0].(*sound)
+	shown := snd.Showing()
+	if shown.Title != "Song" || shown.Artist != "Band" || shown.Album != "Record" {
+		t.Errorf(
+			"shown %q by %q on %q, want Song by Band on Record",
+			shown.Title,
+			shown.Artist,
+			shown.Album,
+		)
+	}
+	if shown.Length != 200*time.Second {
+		t.Errorf("length %v, want 200s", shown.Length)
+	}
+	if at, ok := snd.Place(); !ok || at < 30*time.Second || at > 31*time.Second {
+		t.Errorf("placed at %v (%v), want just past 30s", at, ok)
+	}
+	if !bytes.Equal(snd.Artwork(), []byte{0xff, 0xd8, 0xff}) {
+		t.Errorf("artwork %x, want the cover the sender sent", snd.Artwork())
+	}
+	if out.changed != 3 {
+		t.Errorf("output told of %d changes, want 3", out.changed)
+	}
+}
+
+func TestAudioWithoutMetadataShowsTheSender(t *testing.T) {
+	s, out, _ := screeningRig(t)
+	ctx := context.Background()
+	s.handle(ctx, message{kind: msgClient, payload: []byte("xenu")})
+	s.handle(ctx, message{kind: msgSound})
+	snd := out.played[0].(*sound)
+	if title := snd.Showing().Title; title != "xenu" {
+		t.Errorf("title %q, want the sender's name", title)
+	}
+	if _, ok := snd.Place(); ok {
+		t.Error("placed without any progress from the sender")
+	}
+}
+
+func TestProgressCountsAcrossTheClockWrap(t *testing.T) {
+	p, err := progressOf(progressMessage(math.MaxUint32-44100+1, 44100, 44100*9, 44100).payload)
+	if err != nil {
+		t.Fatalf("progressOf: %v", err)
+	}
+	if p.at != 2*time.Second || p.length != 10*time.Second {
+		t.Errorf("at %v of %v, want 2s of 10s", p.at, p.length)
+	}
+	if _, err := progressOf(progressMessage(0, 0, 0, 0).payload); err == nil {
+		t.Error("progress without a clock rate was accepted")
+	}
+}
+
+func TestTheRemoteNamesTheSendersControlServer(t *testing.T) {
+	r, err := remoteOf([]byte("4C7E1A2B3C4D5E6F\x001234567890"))
+	if err != nil || r.id != "4C7E1A2B3C4D5E6F" || r.active != "1234567890" {
+		t.Errorf("remote %+v (%v), want its id and active remote", r, err)
+	}
+	if _, err := remoteOf([]byte("4C7E1A2B3C4D5E6F")); err == nil {
+		t.Error("a remote without an active remote was accepted")
+	}
+}
+
+func TestAControlledSoundOffersItsButtonsAndSendsThem(t *testing.T) {
+	got := make(chan *http.Request, 4)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got <- r
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	snd := newSound("music", 48000, 2, schema.DefaultAirPlay().Audio, func() {})
+	if shown := snd.Showing(); shown.HasNext || !shown.NoPause {
+		t.Fatalf("an uncontrolled sound offers buttons: %+v", shown)
+	}
+	snd.Next()
+	snd.controlled(&controller{
+		active: "1234567890",
+		addr:   strings.TrimPrefix(server.URL, "http://"),
+		client: server.Client(),
+	})
+	if shown := snd.Showing(); !shown.HasNext || !shown.HasPrevious || shown.NoPause {
+		t.Errorf("a controlled sound offers %+v, want next, previous and pause", shown)
+	}
+	for _, c := range []struct {
+		press func()
+		path  string
+	}{
+		{snd.Next, "/ctrl-int/1/nextitem"},
+		{snd.Previous, "/ctrl-int/1/previtem"},
+		{snd.Pause, "/ctrl-int/1/playpause"},
+	} {
+		c.press()
+		select {
+		case r := <-got:
+			if r.URL.Path != c.path || r.Header.Get("Active-Remote") != "1234567890" {
+				t.Errorf(
+					"sent %s with Active-Remote %q, want %s",
+					r.URL.Path,
+					r.Header.Get("Active-Remote"),
+					c.path,
+				)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("nothing sent for %s", c.path)
+		}
+	}
+}
+
+func TestMetadataBeforeAnySoundIsIgnored(t *testing.T) {
+	s, out, _ := screeningRig(t)
+	s.handle(context.Background(), message{kind: msgMetadata, payload: []byte("Song")})
+	if out.changed != 0 {
+		t.Errorf("output told of %d changes with nothing playing", out.changed)
 	}
 }

@@ -349,7 +349,7 @@ func TestCreditStopsAtTheControllersBufferCount(t *testing.T) {
 
 	ctx := context.Background()
 	for i := range 3 {
-		if err := c.take(ctx); err != nil {
+		if err := c.take(ctx, 1); err != nil {
 			t.Fatalf("buffer %d: %v", i, err)
 		}
 	}
@@ -360,7 +360,7 @@ func TestCreditStopsAtTheControllersBufferCount(t *testing.T) {
 	tight, stop := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer stop()
 
-	if err := c.take(tight); !errors.Is(err, context.DeadlineExceeded) {
+	if err := c.take(tight, 1); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("taking a fourth buffer gave %v, want it to wait", err)
 	}
 }
@@ -369,7 +369,7 @@ func TestCreditComesBackAndUnblocksAWaiter(t *testing.T) {
 	c, _ := newCredit(1021, 1)
 	ctx := context.Background()
 
-	if err := c.take(ctx); err != nil {
+	if err := c.take(ctx, 1); err != nil {
 		t.Fatalf("the first buffer: %v", err)
 	}
 
@@ -377,7 +377,7 @@ func TestCreditComesBackAndUnblocksAWaiter(t *testing.T) {
 	go func() {
 		got, stop := context.WithTimeout(ctx, 2*time.Second)
 		defer stop()
-		waited <- c.take(got)
+		waited <- c.take(got, 1)
 	}()
 
 	select {
@@ -386,7 +386,7 @@ func TestCreditComesBackAndUnblocksAWaiter(t *testing.T) {
 	case <-time.After(20 * time.Millisecond):
 	}
 
-	if err := c.give(1); err != nil {
+	if err := c.give(1, 1); err != nil {
 		t.Fatalf("give: %v", err)
 	}
 
@@ -403,15 +403,151 @@ func TestCreditComesBackAndUnblocksAWaiter(t *testing.T) {
 func TestMoreCreditThanTheControllerHasIsRefusedAndCapped(t *testing.T) {
 	c, _ := newCredit(1021, 4)
 
-	if err := c.take(context.Background()); err != nil {
+	if err := c.take(context.Background(), 1); err != nil {
 		t.Fatalf("take: %v", err)
 	}
 
-	if err := c.give(9); err == nil {
+	if err := c.give(1, 9); err == nil {
 		t.Error("nine buffers coming back into a pool of four was accepted quietly")
 	}
 	if c.available() != 4 {
 		t.Errorf("%d buffers free, want the ceiling of 4", c.available())
+	}
+}
+
+func TestAStalledLinkCannotTakeTheOtherLinksShare(t *testing.T) {
+	c, _ := newCredit(1021, 8)
+	c.join(1)
+	c.join(2)
+	ctx := context.Background()
+
+	for i := range 4 {
+		if err := c.take(ctx, 1); err != nil {
+			t.Fatalf("stalled link buffer %d: %v", i, err)
+		}
+	}
+	tight, stop := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer stop()
+	if err := c.take(tight, 1); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a link past its half of eight buffers got another: %v", err)
+	}
+
+	for i := range 4 {
+		quick, stop := context.WithTimeout(ctx, 50*time.Millisecond)
+		err := c.take(quick, 2)
+		stop()
+		if err != nil {
+			t.Fatalf("the other link could not take buffer %d: %v", i, err)
+		}
+	}
+}
+
+func TestOneLinkAloneCanUseEveryBuffer(t *testing.T) {
+	c, _ := newCredit(1021, 8)
+	c.join(1)
+	for i := range 8 {
+		quick, stop := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		err := c.take(quick, 1)
+		stop()
+		if err != nil {
+			t.Fatalf("the only link could not take buffer %d: %v", i, err)
+		}
+	}
+}
+
+func TestALinkLeavingReturnsWhatItHeld(t *testing.T) {
+	c, _ := newCredit(1021, 8)
+	c.join(1)
+	c.join(2)
+	for range 4 {
+		if err := c.take(context.Background(), 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	waited := make(chan error, 1)
+	go func() {
+		got, stop := context.WithTimeout(context.Background(), 2*time.Second)
+		defer stop()
+		for range 5 {
+			if err := c.take(got, 2); err != nil {
+				waited <- err
+				return
+			}
+		}
+		waited <- nil
+	}()
+
+	select {
+	case err := <-waited:
+		t.Fatalf("the other link took five of eight while four were held: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	c.leave(1)
+	select {
+	case err := <-waited:
+		if err != nil {
+			t.Errorf("after the stalled link left, the other link got %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Error("the stalled link leaving did not free its buffers")
+	}
+	if got := c.holding(1); got != 0 {
+		t.Errorf("a link that left still holds %d", got)
+	}
+}
+
+func TestALinkThatEndedTakesNothingUntilTheHandleIsReused(t *testing.T) {
+	c, _ := newCredit(1021, 4)
+	c.join(1)
+	c.leave(1)
+	if err := c.take(context.Background(), 1); err == nil {
+		t.Error("a link that ended took a buffer")
+	}
+	c.join(1)
+	quick, stop := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer stop()
+	if err := c.take(quick, 1); err != nil {
+		t.Errorf("a new link on the same handle could not send: %v", err)
+	}
+}
+
+func TestEveryWaiterWakesWhenBuffersComeBack(t *testing.T) {
+	c, _ := newCredit(1021, 2)
+	c.join(1)
+	c.join(2)
+	if err := c.take(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.take(context.Background(), 2); err != nil {
+		t.Fatal(err)
+	}
+
+	waited := make(chan error, 2)
+	for _, h := range []Handle{1, 2} {
+		go func() {
+			got, stop := context.WithTimeout(context.Background(), 2*time.Second)
+			defer stop()
+			waited <- c.take(got, h)
+		}()
+	}
+	time.Sleep(20 * time.Millisecond)
+	if err := c.give(1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.give(2, 1); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		select {
+		case err := <-waited:
+			if err != nil {
+				t.Errorf("a waiter woke with %v", err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("a waiter was not woken when buffers came back")
+		}
 	}
 }
 

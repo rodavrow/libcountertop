@@ -139,61 +139,114 @@ func (r *reassembler) pending() int { return len(r.parts) }
 
 // The controller drops writes past its buffer count without saying so.
 type credit struct {
-	mu   sync.Mutex
-	more chan struct{}
+	mu    sync.Mutex
+	moved chan struct{}
 
 	size  int
 	total int
 	free  int
+	held  map[Handle]int
+	links map[Handle]bool
+	ended map[Handle]bool
 }
 
 func newCredit(size, total int) (*credit, error) {
 	if size <= 0 || total <= 0 {
 		return nil, fmt.Errorf("ble: the controller reported %d buffers of %d bytes", total, size)
 	}
-	return &credit{more: make(chan struct{}, 1), size: size, total: total, free: total}, nil
+	return &credit{
+		moved: make(chan struct{}),
+		size:  size,
+		total: total,
+		free:  total,
+		held:  map[Handle]int{},
+		links: map[Handle]bool{},
+		ended: map[Handle]bool{},
+	}, nil
 }
 
 func (c *credit) Size() int { return c.size }
 
-func (c *credit) take(ctx context.Context) error {
+func (c *credit) share(h Handle) int {
+	users := len(c.links)
+	if !c.links[h] {
+		users++
+	}
+	return max(c.total/users, 1)
+}
+
+func (c *credit) take(ctx context.Context, h Handle) error {
 	for {
 		c.mu.Lock()
-		if c.free > 0 {
+		if c.ended[h] {
+			c.mu.Unlock()
+			return fmt.Errorf("ble: link %#04x has ended", h)
+		}
+		if c.free > 0 && c.held[h] < c.share(h) {
 			c.free--
+			c.held[h]++
 			c.mu.Unlock()
 			return nil
 		}
+		wait := c.moved
 		c.mu.Unlock()
 
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
-		case <-c.more:
+		case <-wait:
 		}
 	}
 }
 
-func (c *credit) give(n int) error {
+func (c *credit) wake() {
+	close(c.moved)
+	c.moved = make(chan struct{})
+}
+
+func (c *credit) give(h Handle, n int) error {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 
 	c.free += n
+	if c.held[h] -= n; c.held[h] <= 0 {
+		delete(c.held, h)
+	}
 	over := c.free > c.total
 	if over {
 		c.free = c.total
 	}
-	c.mu.Unlock()
-
-	select {
-	case c.more <- struct{}{}:
-	default:
-	}
+	c.wake()
 
 	if over {
 		return fmt.Errorf("ble: the controller gave back %d buffers, more than the %d it has",
 			n, c.total)
 	}
 	return nil
+}
+
+func (c *credit) join(h Handle) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.links[h] = true
+	delete(c.ended, h)
+	c.wake()
+}
+
+func (c *credit) leave(h Handle) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.free = min(c.free+c.held[h], c.total)
+	delete(c.held, h)
+	delete(c.links, h)
+	c.ended[h] = true
+	c.wake()
+}
+
+func (c *credit) holding(h Handle) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.held[h]
 }
 
 func (c *credit) available() int {

@@ -721,11 +721,125 @@ raop_handler_authorize(raop_conn_t *conn, http_request_t *request,
 #define EKEY_SIZE 72
 #define AES_KEY_SIZE 16
 
+static bool
+legacy_alac_fits(const char *fmtp)
+{
+    int pt, spf, compat, bits, pb, mb, kb, channels, run, frame, bitrate, rate;
+    if (!fmtp || sscanf(fmtp, "%d %d %d %d %d %d %d %d %d %d %d %d", &pt, &spf, &compat, &bits,
+                        &pb, &mb, &kb, &channels, &run, &frame, &bitrate, &rate) != 12) {
+        return false;
+    }
+    return spf == 352 && bits == 16 && channels == 2 && rate == AUDIO_SAMPLE_RATE;
+}
+
+static void
+raop_handler_announce(raop_conn_t *conn,
+                      http_request_t *request, http_response_t *response,
+                      char **response_data, int *response_datalen)
+{
+    raop_t *raop = conn->raop;
+    int datalen = 0;
+    const char *data = http_request_get_data(request, &datalen);
+
+    if (conn->sdp) {
+        sdp_destroy(conn->sdp);
+        conn->sdp = NULL;
+    }
+    if (!data || datalen <= 0) {
+        http_response_init(response, "RTSP/1.0", 400, "Bad Request");
+        return;
+    }
+    if (memmem(data, datalen, "a=rsaaeskey:", 12) || memmem(data, datalen, "a=fpaeskey:", 11)) {
+        logger_log(raop->logger, LOGGER_ERR, "ANNOUNCE: encrypted stream not supported");
+        http_response_init(response, "RTSP/1.0", 415, "Unsupported Media Type");
+        return;
+    }
+    sdp_t *sdp = sdp_init(data, datalen);
+    if (!sdp) {
+        http_response_init(response, "RTSP/1.0", 500, "Internal Server Error");
+        return;
+    }
+    const char *rtpmap = sdp_get_rtpmap(sdp);
+    const char *fmtp = sdp_get_fmtp(sdp);
+    if (!rtpmap || !strstr(rtpmap, "AppleLossless") || !legacy_alac_fits(fmtp)) {
+        logger_log(raop->logger, LOGGER_ERR, "ANNOUNCE: unsupported audio rtpmap=%s fmtp=%s",
+                   rtpmap ? rtpmap : "", fmtp ? fmtp : "");
+        sdp_destroy(sdp);
+        http_response_init(response, "RTSP/1.0", 415, "Unsupported Media Type");
+        return;
+    }
+    conn->sdp = sdp;
+}
+
+static void
+raop_handler_setup_legacy(raop_conn_t *conn, http_request_t *request, http_response_t *response,
+                          const char *transport)
+{
+    raop_t *raop = conn->raop;
+    const char *value = NULL;
+    unsigned short timing_rport = 0, control_rport = 0;
+
+    if ((value = strstr(transport, "timing_port="))) {
+        timing_rport = (unsigned short) strtoul(value + 12, NULL, 10);
+    }
+    if ((value = strstr(transport, "control_port="))) {
+        control_rport = (unsigned short) strtoul(value + 13, NULL, 10);
+    }
+    char remote[40] = { 0 };
+    int len = utils_ipaddress_to_string(conn->remotelen, conn->remote, conn->zone_id, remote, (int) sizeof(remote));
+    if (!len || len > (int) sizeof(remote) || !timing_rport || conn->raop_rtp || conn->raop_ntp) {
+        logger_log(raop->logger, LOGGER_ERR, "SETUP: unusable transport %s", transport);
+        http_response_init(response, "RTSP/1.0", 400, "Bad Request");
+        return;
+    }
+
+    timing_protocol_t time_protocol = TP_UNSPECIFIED;
+    unsigned short timing_lport = raop->timing_lport;
+    unsigned short cport = raop->control_lport;
+    unsigned short dport = raop->data_lport;
+    conn->raop_ntp = raop_ntp_init(raop->logger, &raop->callbacks, remote, conn->remotelen, timing_rport, &time_protocol);
+    raop_ntp_start(conn->raop_ntp, &timing_lport);
+    conn->raop_rtp = raop_rtp_init(raop->logger, &raop->callbacks, conn->raop_ntp, remote, conn->remotelen, NULL, NULL);
+    if (!conn->raop_rtp) {
+        http_response_init(response, "RTSP/1.0", 500, "Internal Server Error");
+        return;
+    }
+
+    const char *dacp_id = http_request_get_header(request, "DACP-ID");
+    const char *active_remote = http_request_get_header(request, "Active-Remote");
+    if (dacp_id && active_remote) {
+        raop_rtp_remote_control_id(conn->raop_rtp, dacp_id, active_remote);
+    }
+
+    unsigned char ct = 2;
+    unsigned short spf = 352;
+    bool using_screen = false;
+    bool is_media = true;
+    uint64_t audio_format = 0x40000;
+    unsigned int sr = AUDIO_SAMPLE_RATE;
+    if (raop->callbacks.audio_get_format) {
+        raop->callbacks.audio_get_format(raop->callbacks.cls, &ct, &spf, &using_screen, &is_media, &audio_format);
+    }
+    raop_rtp_start_audio(conn->raop_rtp, &control_rport, &cport, &dport, &ct, &sr);
+
+    char reply[128];
+    snprintf(reply, sizeof(reply), "RTP/AVP/UDP;unicast;mode=record;server_port=%u;control_port=%u;timing_port=%u",
+             dport, cport, timing_lport);
+    http_response_add_header(response, "Transport", reply);
+    http_response_add_header(response, "Session", "1");
+}
+
 static void
 raop_handler_setup(raop_conn_t *conn,
                    http_request_t *request, http_response_t *response,
                    char **response_data, int *response_datalen)
 {
+    const char *legacy_transport = http_request_get_header(request, "Transport");
+    if (conn->sdp && legacy_transport) {
+        raop_handler_setup_legacy(conn, request, response, legacy_transport);
+        return;
+    }
+
     unsigned char aesiv[AES_IV_SIZE] = { 0 };
     unsigned char eaeskey[EKEY_SIZE] = { 0 };
     unsigned char aeskey[AES_KEY_SIZE] = { 0 };	

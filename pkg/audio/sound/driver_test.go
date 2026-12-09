@@ -11,10 +11,13 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 )
 
-type fake struct{}
+type fake struct{ ducked atomic.Bool }
 
 func (*fake) Drain()                                     {}
 func (*fake) Queued() int                                { return 0 }
+func (*fake) Latency() time.Duration                     { return 0 }
+func (f *fake) DuckMedia(on bool)                        { f.ducked.Store(on) }
+func (*fake) SetActive(bool)                             {}
 func (*fake) Chime(schema.Stream, float64, ...tone.Note) {}
 func (*fake) Overlay(schema.Stream, []int16)             {}
 

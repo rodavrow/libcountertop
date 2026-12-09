@@ -162,10 +162,25 @@ func SinkSBC() SBC {
 	}
 }
 
-func SinkCapabilities() []Capability {
+func SinkCapabilities() []Capability { return capabilities(SinkSBC()) }
+
+// A2DP requires every sink to take 44.1 and 48 kHz.
+func SourceSBC() SBC {
+	return SBC{
+		Rates:      Rate48000,
+		Channels:   ChannelStereo | ChannelJointStereo,
+		Blocks:     Block16,
+		Subbands:   Subbands8,
+		Allocation: AllocationLoudness,
+		MinBitpool: 2,
+		MaxBitpool: 53,
+	}
+}
+
+func capabilities(codec SBC) []Capability {
 	return []Capability{
 		{Category: CatMediaTransport},
-		SinkSBC().Capability(),
+		codec.Capability(),
 	}
 }
 

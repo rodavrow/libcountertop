@@ -10,7 +10,6 @@ import (
 type noise struct{ down bool }
 
 func (n *noise) Stand(down bool) { n.down = down }
-func (n *noise) Duck(bool)       {}
 func (n *noise) Requeue()        {}
 
 func TestResumingTakesTheSpeakerBackFromWhatTookItSince(t *testing.T) {

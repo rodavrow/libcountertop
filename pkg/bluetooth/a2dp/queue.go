@@ -1,6 +1,7 @@
 package a2dp
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -19,7 +20,7 @@ const (
 	labelItem
 )
 
-const ahead = 6
+const ahead = 12
 
 func (s *Sink) open() {
 	if peer := s.selected(); peer != nil {
@@ -42,18 +43,6 @@ func (s *Sink) list() {
 	if !s.browsable() {
 		return
 	}
-
-	s.mu.Lock()
-	busy := time.Since(s.asking) < patience
-	if !busy {
-		s.asking = time.Now()
-	}
-	s.mu.Unlock()
-
-	if busy {
-		return
-	}
-
 	s.tell("counting the now playing list", func(sink *bt.Sink) ([]l2cap.Frame, error) {
 		return sink.Browse([]avrcp.Transport{
 			avrcp.TotalItems(avrcp.ScopeNowPlaying).Request(labelCount),
@@ -75,13 +64,11 @@ func (s *Sink) listed(b avrcp.Browse) {
 		n, err := avrcp.ParseTotalItems(b.Params)
 		if err != nil {
 			slog.Warn("bluetooth browsing", "err", err)
-			s.done()
 			return
 		}
 
 		if n == 0 {
-			s.holds(nil)
-			s.done()
+			s.holds(nil, 0)
 			return
 		}
 		s.folder(min(n, listing))
@@ -90,9 +77,12 @@ func (s *Sink) listed(b avrcp.Browse) {
 		s.attributed(b)
 
 	case avrcp.BrowseFolderItems:
-		s.done()
-
 		items, err := avrcp.ParseFolderItems(b.Params)
+		if errors.Is(err, avrcp.ErrRefused) {
+			slog.Debug("bluetooth browsing listing", "err", err)
+			s.holds(nil, 0)
+			return
+		}
 		if err != nil {
 			slog.Warn("bluetooth browsing listing", "err", err, "params", brief(b.Params))
 			return
@@ -108,7 +98,7 @@ func (s *Sink) listed(b avrcp.Browse) {
 					"title", it.Track.Title, "artist", it.Track.Artist, "art", it.Track.Art)
 			}
 		}
-		s.holds(items)
+		s.holds(items, counter)
 
 	default:
 		status := byte(0)
@@ -120,15 +110,9 @@ func (s *Sink) listed(b avrcp.Browse) {
 	}
 }
 
-func (s *Sink) done() {
+func (s *Sink) holds(items []avrcp.Item, counter uint16) {
 	s.mu.Lock()
-	s.asking = time.Time{}
-	s.mu.Unlock()
-}
-
-func (s *Sink) holds(items []avrcp.Item) {
-	s.mu.Lock()
-	s.queue, s.handles = items, nil
+	s.queue, s.listing, s.handles = items, counter, nil
 	s.mu.Unlock()
 
 	s.options.Media.Changed()
@@ -147,25 +131,29 @@ const nothing = ^uint64(0)
 
 func (s *Sink) queued(state avrcp.State) []nowplaying.Track {
 	s.mu.Lock()
-	items := s.queue
-	s.mu.Unlock()
-
-	s.mu.Lock()
-	handles := s.handles
+	items, handles, counter := s.queue, s.handles, s.listing
 	s.mu.Unlock()
 
 	out := make([]nowplaying.Track, 0, len(items))
 	for _, it := range after(items, state) {
 		raw, id := s.image(handles[it.UID])
+		uid := it.UID
 		out = append(out, nowplaying.Track{
 			Title:  it.Track.Title,
 			Artist: it.Track.Artist,
 			Length: it.Track.Duration,
 			Art:    raw,
 			ArtID:  id,
+			Play:   func() { s.pick(uid, counter) },
 		})
 	}
 	return out
+}
+
+func (s *Sink) pick(uid uint64, counter uint16) {
+	s.tell(fmt.Sprintf("playing queued %d", uid), func(sink *bt.Sink) ([]l2cap.Frame, error) {
+		return sink.PlayItem(uid, counter)
+	})
 }
 
 func after(items []avrcp.Item, state avrcp.State) []avrcp.Item {

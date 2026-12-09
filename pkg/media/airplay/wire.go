@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	version    = 7
+	version    = 9
 	maxPayload = 4 << 20
 
 	msgReady      = 'R'
@@ -33,6 +33,11 @@ const (
 	msgVolume     = 'L'
 	msgMute       = 'U'
 	msgLevel      = 'B'
+	msgMetadata   = 'I'
+	msgCoverart   = 'G'
+	msgProgress   = 'H'
+	msgRemote     = 'J'
+	msgFlush      = 'F'
 
 	codecH264 = 1
 	codecH265 = 2
@@ -238,6 +243,47 @@ func (p position) bytes() []byte {
 	b := binary.LittleEndian.AppendUint64(nil, uint64(p.at.Microseconds()))
 	b = binary.LittleEndian.AppendUint64(b, uint64(p.length.Microseconds()))
 	return binary.LittleEndian.AppendUint64(b, uint64(p.state))
+}
+
+type track struct {
+	title, artist, album string
+}
+
+func trackOf(p []byte) track {
+	parts := strings.SplitN(string(p), "\x00", 3)
+	for len(parts) < 3 {
+		parts = append(parts, "")
+	}
+	return track{title: parts[0], artist: parts[1], album: parts[2]}
+}
+
+func remoteOf(p []byte) (remote, error) {
+	id, active, found := strings.Cut(string(p), "\x00")
+	if !found || id == "" || active == "" {
+		return remote{}, fmt.Errorf("airplay: %d byte remote", len(p))
+	}
+	return remote{id: id, active: active}, nil
+}
+
+type progress struct {
+	at, length time.Duration
+}
+
+func progressOf(p []byte) (progress, error) {
+	if len(p) != 16 {
+		return progress{}, fmt.Errorf("airplay: %d byte progress", len(p))
+	}
+	start := binary.LittleEndian.Uint32(p[0:])
+	current := binary.LittleEndian.Uint32(p[4:])
+	end := binary.LittleEndian.Uint32(p[8:])
+	rate := binary.LittleEndian.Uint32(p[12:])
+	if rate == 0 {
+		return progress{}, errors.New("airplay: progress without a clock rate")
+	}
+	span := func(from, to uint32) time.Duration {
+		return time.Duration(to-from) * time.Second / time.Duration(rate)
+	}
+	return progress{at: span(start, current), length: span(start, end)}, nil
 }
 
 type audio struct {

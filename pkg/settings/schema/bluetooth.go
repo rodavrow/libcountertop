@@ -3,9 +3,11 @@ package schema
 import "strconv"
 
 type Bluetooth struct {
-	Proxy   bool      `json:"proxy"`
-	Speaker bool      `json:"speaker"`
-	Scan    ScanShare `json:"scan"`
+	Proxy     bool      `json:"proxy"`
+	Speaker   bool      `json:"speaker"`
+	Scan      ScanShare `json:"scan"`
+	AlsoHere  bool      `json:"also_here"`
+	MediaOnly bool      `json:"media_only"`
 }
 
 type ScanShare string

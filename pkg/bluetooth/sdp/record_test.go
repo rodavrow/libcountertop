@@ -9,6 +9,25 @@ func sink() Record {
 	return AudioSink(0x00010000, "Panel", UUIDAVDTP, FeatureSpeaker)
 }
 
+func TestATargetServingCoverArtNamesItsChannel(t *testing.T) {
+	for _, browse := range []uint16{0, 0x001b} {
+		r := CoverArt(RemoteControl(1, "", 0x0017, browse, UUIDAVRemoteControlTarget,
+			CategoryPlayer), 0x1005)
+		if psm, ok := MorePSM(r, UUIDOBEX); !ok || psm != 0x1005 {
+			t.Errorf("browse %#x: the cover art channel reads as %#x, %v", browse, psm, ok)
+		}
+		if browse != 0 {
+			if psm, ok := MorePSM(r, UUIDAVCTP); !ok || psm != browse {
+				t.Errorf("the browsing channel reads as %#x, %v", psm, ok)
+			}
+		}
+		features, _ := r.Attribute(AttrFeatures)
+		if v, _ := features.Uint(); v&FeatureImage == 0 {
+			t.Errorf("browse %#x: features %#x do not say cover art is served", browse, v)
+		}
+	}
+}
+
 func TestTheRecordSaysThereIsAnAudioSink(t *testing.T) {
 	r := sink()
 

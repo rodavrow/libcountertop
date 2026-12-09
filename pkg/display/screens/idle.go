@@ -33,9 +33,6 @@ func (a *App) idleScreen(v *idleview.View) *Screen {
 }
 
 func (a *App) idle(w *gogui.Window, v *idleview.View) gogui.View {
-	if a.o.Tessera != nil {
-		a.o.Tessera.Rested()
-	}
 	vw, vh := w.WindowSize()
 	wake := func(e gogui.EventCtx) {
 		a.o.Shell.Remove(v)
@@ -75,19 +72,6 @@ func (a *App) idle(w *gogui.Window, v *idleview.View) gogui.View {
 				),
 			},
 		})
-	}
-	if a.o.Tessera != nil && a.o.Home.Tessera() && !a.o.Home.Firmware() &&
-		a.o.Settings().Idle.Tessera() && !night.Quiet() {
-		if layers := a.o.Tessera.Saver(w, ui.Rect{W: vw, H: vh}); layers != nil {
-			v.Close()
-			return gogui.Column(gogui.ContainerCfg{
-				ID:      "idle",
-				Sizing:  gogui.FillFill,
-				Padding: gogui.NoPadding,
-				Content: layers,
-				OnClick: wake,
-			})
-		}
 	}
 	cfg := a.o.Settings()
 	idle := idleview.Dark(cfg.Idle, cfg.Clock.Face, night)

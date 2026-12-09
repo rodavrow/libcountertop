@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -25,6 +26,10 @@ const (
 )
 
 const (
+	OpCreateConnection   = 0x0405
+	OpDisconnect         = 0x0406
+	OpAuthenticate       = 0x0411
+	OpSetEncryption      = 0x0413
 	OpAcceptConnection   = 0x0409
 	OpRejectConnection   = 0x040a
 	OpLinkKeyReply       = 0x040b
@@ -92,6 +97,22 @@ func ParseAddr(buf []byte) (Addr, bool) {
 	return a, true
 }
 
+func Parse(text string) (Addr, error) {
+	var a Addr
+	parts := strings.Split(text, ":")
+	if len(parts) != len(a) {
+		return a, fmt.Errorf("pair: %q is not an address", text)
+	}
+	for i, p := range parts {
+		b, err := strconv.ParseUint(p, 16, 8)
+		if err != nil || len(p) != 2 {
+			return a, fmt.Errorf("pair: %q is not an address", text)
+		}
+		a[len(a)-1-i] = byte(b)
+	}
+	return a, nil
+}
+
 func (a Addr) String() string {
 	var b strings.Builder
 	for i := len(a) - 1; i >= 0; i-- {
@@ -124,6 +145,31 @@ func (c Command) String() string {
 func reply(opcode uint16, a Addr) Command {
 	return Command{Opcode: opcode, Params: append([]byte(nil), a[:]...)}
 }
+
+// DM1, DH1, DM3, DH3, DM5 and DH5 packets, page scan mode R1, role switch allowed.
+func CreateConnection(a Addr) Command {
+	params := append([]byte(nil), a[:]...)
+	return Command{
+		Opcode: OpCreateConnection,
+		Params: append(params, 0x18, 0xcc, 0x01, 0x00, 0x00, 0x00, 0x01),
+	}
+}
+
+func handleCommand(opcode, handle uint16, more ...byte) Command {
+	return Command{Opcode: opcode, Params: append([]byte{byte(handle), byte(handle >> 8)}, more...)}
+}
+
+func Authenticate(handle uint16) Command { return handleCommand(OpAuthenticate, handle) }
+
+func Encrypt(handle uint16) Command { return handleCommand(OpSetEncryption, handle, 0x01) }
+
+const ReasonRemoteUser = 0x13
+
+func Disconnect(handle uint16) Command {
+	return handleCommand(OpDisconnect, handle, ReasonRemoteUser)
+}
+
+const StatusKeyMissing = 0x06
 
 // The address follows a status and a handle.
 func Connected(params []byte) (Addr, bool) {

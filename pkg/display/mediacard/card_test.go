@@ -80,6 +80,30 @@ func TestAudioStartFollowsThePlayerSetting(t *testing.T) {
 	}
 }
 
+type asleep struct{}
+
+func (asleep) Covers() bool { return true }
+func (asleep) Asleep() bool { return true }
+
+func TestAudioStartOpensThePlayerOverTheIdleScreen(t *testing.T) {
+	stack := shell.New()
+	t.Cleanup(stack.Close)
+	stack.Push(asleep{})
+	src := &testSource{now: nowplaying.Now{Playing: true}}
+	card := New(Dependencies{
+		Player: testPlayer{src},
+		Idle:   testIdle{},
+		Media:  testMedia{schema.PlayerFull},
+		Shell:  stack,
+	})
+	card.Began(src)
+	card.Follow()
+
+	if stack.Top() != card.Page() {
+		t.Fatalf("the idle screen kept the top, the player is %T", stack.Top())
+	}
+}
+
 func TestVideoStartIgnoresThePlayerSetting(t *testing.T) {
 	for _, player := range schema.PlayerStarts() {
 		s := start(t, player, true)

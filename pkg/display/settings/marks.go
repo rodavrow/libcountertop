@@ -24,7 +24,7 @@ type Mode interface {
 
 func (m ModeMarks) mark(mode string) menu.Mark {
 	switch mode {
-	case string(config.HomeTessera), string(config.HomeFirmware):
+	case string(config.HomeFirmware):
 		return menu.Mark{SVG: m.Tessera}
 	case string(config.HomeLovelace):
 		return menu.Mark{SVG: icons.HomeAssistant}

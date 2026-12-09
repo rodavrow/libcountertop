@@ -8,10 +8,6 @@ import (
 
 type Producer interface {
 	Stand(down bool)
-
-	Duck(on bool)
-
-	Requeue()
 }
 
 type AnnouncementMixer interface {
@@ -27,10 +23,46 @@ const (
 )
 
 type Arbiter struct {
-	mu    sync.Mutex
-	stack []Producer
-	hold  Hold
-	ducks int
+	mu       sync.Mutex
+	stack    []Producer
+	paused   map[Producer]bool
+	hold     Hold
+	ducks    int
+	sounding bool
+
+	Ducked   func(on bool)
+	Sounding func(on bool)
+}
+
+func (a *Arbiter) Paused(p Producer, on bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	if a.paused == nil {
+		a.paused = map[Producer]bool{}
+	}
+	if on {
+		a.paused[p] = true
+	} else {
+		delete(a.paused, p)
+	}
+	a.resound()
+}
+
+func (a *Arbiter) busy() bool {
+	top := a.top()
+	return a.hold != Free || top != nil && !a.paused[top]
+}
+
+func (a *Arbiter) resound() {
+	on := a.busy()
+	if on == a.sounding {
+		return
+	}
+	a.sounding = on
+	if a.Sounding != nil {
+		a.Sounding(on)
+	}
 }
 
 func (a *Arbiter) Took(p Producer) {
@@ -42,9 +74,8 @@ func (a *Arbiter) Took(p Producer) {
 		slog.Debug("background handover", "from", kind(stood), "to", kind(p))
 	}
 	a.stack = append(a.stack, p)
-
-	p.Duck(a.ducked())
 	a.tell()
+	a.resound()
 }
 
 func (a *Arbiter) Gave(p Producer) {
@@ -56,8 +87,10 @@ func (a *Arbiter) Gave(p Producer) {
 		slog.Debug("background resumed", "who", kind(now), "after", kind(p))
 	}
 
+	delete(a.paused, p)
 	p.Stand(false)
 	a.tell()
+	a.resound()
 }
 
 func (a *Arbiter) Hold(h Hold) {
@@ -66,6 +99,7 @@ func (a *Arbiter) Hold(h Hold) {
 
 	was := a.ducked()
 	a.hold = h
+	defer a.resound()
 	if a.ducked() {
 		a.reduck(was)
 		a.tell()
@@ -111,15 +145,10 @@ func (a *Arbiter) ducked() bool { return a.ducks > 0 || a.hold == Shared }
 
 func (a *Arbiter) reduck(was bool) {
 	on := a.ducked()
-	if on == was {
+	if on == was || a.Ducked == nil {
 		return
 	}
-	for _, p := range a.stack {
-		p.Duck(on)
-	}
-	if heard := a.top(); on && heard != nil {
-		heard.Requeue()
-	}
+	a.Ducked(on)
 }
 
 func (a *Arbiter) Playing() Producer {

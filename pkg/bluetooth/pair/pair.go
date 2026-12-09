@@ -36,6 +36,8 @@ type Peer struct {
 	Handle    uint16
 	Connected bool
 
+	Ours bool
+
 	Bonded bool
 
 	Encrypted bool
@@ -103,7 +105,9 @@ func (m *Manager) Handle(e Event) ([]Command, error) {
 	case EventConnectionRequest:
 		return m.requested(e)
 	case EventConnectionComplete:
-		return nil, m.connected(e)
+		return m.connected(e)
+	case EventAuthComplete:
+		return m.authenticated(e)
 	case EventDisconnectionComplete:
 		return nil, m.disconnected(e)
 	case EventLinkKeyRequest:
@@ -142,7 +146,7 @@ func (m *Manager) requested(e Event) ([]Command, error) {
 		return []Command{rejectWith(a, RejectSecurity)}, nil
 	}
 
-	m.peer(a)
+	m.peer(a).Ours = false
 
 	// Role 0x01 is staying the peripheral.
 	return []Command{{
@@ -158,24 +162,60 @@ func rejectWith(a Addr, reason byte) Command {
 	}
 }
 
-func (m *Manager) connected(e Event) error {
+func (m *Manager) Dial(a Addr) Command {
+	m.peer(a).Ours = true
+	return CreateConnection(a)
+}
+
+func (m *Manager) connected(e Event) ([]Command, error) {
 	// Status, handle, address, link type, encryption mode.
 	if len(e.Params) < 11 {
-		return fmt.Errorf("pair: a connection complete of %d bytes", len(e.Params))
+		return nil, fmt.Errorf("pair: a connection complete of %d bytes", len(e.Params))
 	}
 
 	a, _ := ParseAddr(e.Params[3:])
 
 	if status := e.Params[0]; status != 0 {
 		delete(m.peers, a)
-		return fmt.Errorf("pair: %v did not connect, status %#02x", a, status)
+		return nil, fmt.Errorf("pair: %v did not connect, status %#02x", a, status)
 	}
 
 	p := m.peer(a)
 	p.Handle = binary.LittleEndian.Uint16(e.Params[1:]) & 0x0fff
 	p.Connected = true
 	p.Encrypted = false
-	return nil
+	if p.Ours && e.Params[9] == LinkACL {
+		return []Command{Authenticate(p.Handle)}, nil
+	}
+	return nil, nil
+}
+
+func (m *Manager) authenticated(e Event) ([]Command, error) {
+	// Status, handle.
+	handle, ok := Handle(e.Params)
+	if !ok {
+		return nil, fmt.Errorf("pair: an authentication complete of %d bytes", len(e.Params))
+	}
+
+	p := m.Connected(handle)
+	if p == nil {
+		return nil, nil
+	}
+
+	if status := e.Params[0]; status != 0 {
+		p.Bonded = false
+		if status == StatusKeyMissing {
+			if err := m.Keys.Forget(p.Addr); err != nil {
+				return nil, fmt.Errorf("pair: dropping the key for %v: %w", p.Addr, err)
+			}
+		}
+		return nil, fmt.Errorf("pair: %v did not authenticate, status %#02x", p.Addr, status)
+	}
+
+	if !p.Ours || p.Encrypted {
+		return nil, nil
+	}
+	return []Command{Encrypt(handle)}, nil
 }
 
 func (m *Manager) disconnected(e Event) error {

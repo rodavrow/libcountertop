@@ -208,11 +208,3 @@ func (e *Engine) Follow() bool { return e.options.Settings.Read().Follow }
 func (e *Engine) SetFollow(on bool) { e.set(tesseraFollow, setting.OnOff(on)) }
 
 func (e *Engine) SetBottom(b config.TesseraBottom) { e.set(tesseraBottom, string(b)) }
-
-func (e *Engine) Landscape() bool { return e.Tessera() && e.options.Settings.Read().Wide }
-
-func (e *Engine) Portrait() bool { return e.Tessera() && e.options.Settings.Read().Tall }
-
-func (e *Engine) SetLandscape(on bool) { e.set(tesseraWide, setting.OnOff(on)) }
-
-func (e *Engine) SetPortrait(on bool) { e.set(tesseraTall, setting.OnOff(on)) }

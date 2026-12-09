@@ -50,7 +50,7 @@ func Disconnect(connection uint32) Packet {
 func (p Packet) Marshal() []byte {
 	var body []byte
 
-	if connects(p.Code) {
+	if connects(p.Code) || p.Version != 0 {
 		body = []byte{p.Version, p.Flags, 0, 0}
 		binary.BigEndian.PutUint16(body[2:], p.MTU)
 	}

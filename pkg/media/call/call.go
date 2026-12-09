@@ -379,12 +379,13 @@ func (c *Calls) media(s *session) (rtc.Media, Size) {
 	if !video {
 		return m, Size{}
 	}
-	pic, cam := c.options.Video.Start(Feed{
+	screen, cam := c.options.Video.Start(Feed{
 		Stream: c.options.Settings.Read().Stream,
 		Shown:  shown,
 		Key:    func() { c.requestKey(s) },
 		Sized:  func(sz Size) { c.ownSized(s, sz) },
 	})
+	pic := holdPicture(screen, c.options.Sound.Lead)
 	m.Screen, m.Camera = pic, cam
 	c.mu.Lock()
 	s.pic = pic

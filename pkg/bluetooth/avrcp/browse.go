@@ -170,12 +170,11 @@ type Item struct {
 
 func ParseFolderItems(params []byte) ([]Item, error) {
 	const header = 5 // status, uid counter
+	if len(params) > 0 && params[0] != BrowseOK {
+		return nil, fmt.Errorf("%w: %#02x", ErrRefused, params[0])
+	}
 	if len(params) < header {
 		return nil, ErrShort
-	}
-
-	if status := params[0]; status != BrowseOK {
-		return nil, fmt.Errorf("avrcp: a listing was refused: %#02x", status)
 	}
 
 	count := int(binary.BigEndian.Uint16(params[3:]))

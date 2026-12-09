@@ -342,7 +342,36 @@ bluetooth:
   connected_sources: Thiết bị đã kết nối
   group:
     bluetooth: Bluetooth
+  out:
+    also_here: Cũng phát ở đây
+    autoconnect: Tự động kết nối
+    connect: Kết nối
+    connected: Đã kết nối
+    connecting: Đang kết nối
+    decibels: '{{.N}} dB'
+    delay: Độ trễ
+    disconnect: Ngắt kết nối
+    in_room: Trong phòng này
+    offset: Điều chỉnh độ trễ
+    media_only: Chỉ đa phương tiện
+    milliseconds: '{{.N}} ms'
+    unreported: Không báo
+    forget: Quên
+    level: Mức âm lượng
+    off: Chưa kết nối
+    failed: Tìm kiếm thất bại
+    nearby: Ở gần
+    none: Không tìm thấy tai nghe hoặc loa
+    playing: Đang phát
+    scan: Tìm lại
+    scanning: Đang tìm tai nghe và loa…
   setting:
+    also_here:
+      _: Cũng phát ở đây
+      help: Cũng phát trên thiết bị này trong khi loa hoặc tai nghe Bluetooth đang phát
+    media_only:
+      _: Bluetooth chỉ đa phương tiện
+      help: Chỉ gửi nhạc và video tới loa Bluetooth; cảnh báo và giọng nói vẫn ở thiết bị này
     proxy:
       _: Proxy Bluetooth
       help: Chuyển tiếp các thiết bị Bluetooth gần đó tới Home Assistant như một proxy Bluetooth ESPHome
@@ -1121,6 +1150,9 @@ features:
   mealie:
     _: Mealie
     hint: Công thức và chế độ nấu ăn
+  output:
+    _: Tai nghe và loa Bluetooth
+    hint: Phát âm thanh của thiết bị này trên đó
   plex:
     _: Plex
     hint: Đăng nhập, hồ sơ và máy chủ
@@ -1294,12 +1326,6 @@ home:
       home_after_idle:
         _: 'Tessera: về trang chủ sau màn hình chờ'
         help: Tessera về trang chính khi trình bảo vệ màn hình kết thúc
-      landscape:
-        _: 'Tessera: màn hình ngang'
-        help: Cung cấp màn hình Tessera ngang cho Home Assistant trên các bo mạch xoay được
-      portrait:
-        _: 'Tessera: màn hình dọc'
-        help: Cung cấp màn hình Tessera dọc cho Home Assistant trên các bo mạch xoay được
       rows:
         _: Ô Tessera theo cạnh ngắn
         help: Số ô Tessera theo cạnh ngắn của màn hình, từ 1 đến 12
@@ -1317,8 +1343,6 @@ home:
     columns: Cạnh dài
     follow: Trang theo ngón tay
     grid: Lưới
-    landscape: Bật màn hình ngang
-    portrait: Bật màn hình dọc
     return: Về trang chủ sau màn hình chờ
     rows: Cạnh ngắn
     themed: Dùng giao diện của thiết bị này
@@ -1883,7 +1907,6 @@ mode:
   native: Native
   rings: Rings
   tessera: Tessera
-  tessera_native: Tessera native
 music:
   add: Thêm vào hàng đợi
   albums: Album
@@ -2583,212 +2606,7 @@ system:
     hint: Xác thực chứng chỉ TLS
   title: Hệ thống
 tessera:
-  again: Chạm lần nữa để mở khóa
-  ago: '{{.T}} trước'
-  alarm:
-    armed_away: Vắng nhà
-    armed_custom_bypass: Bỏ qua tùy chỉnh
-    armed_home: Nhà
-    armed_night: Ban đêm
-    armed_vacation: Kỳ nghỉ
-    cancel: Hủy
-    clear: Xóa
-    disarm: Tắt
-    ok: OK
-    text: Nhập mã của bảng này trong Home Assistant.
-  alert:
-    notification: Thông báo
-  binary:
-    battery:
-      'off': Bình thường
-      'on': Yếu
-    battery_charging:
-      'off': Không sạc
-      'on': Đang sạc
-    carbon_monoxide:
-      'off': Bình thường
-      'on': Phát hiện
-    cold:
-      'off': Bình thường
-      'on': Lạnh
-    connectivity:
-      'off': Mất kết nối
-      'on': Đã kết nối
-    door:
-      'off': Đóng
-      'on': Mở
-    garage_door:
-      'off': Đóng
-      'on': Mở
-    gas:
-      'off': Bình thường
-      'on': Phát hiện
-    heat:
-      'off': Bình thường
-      'on': Nóng
-    light:
-      'off': Không có ánh sáng
-      'on': Phát hiện ánh sáng
-    lock:
-      'off': Đã khóa
-      'on': Đã mở khóa
-    moisture:
-      'off': Khô
-      'on': Ướt
-    motion:
-      'off': Bình thường
-      'on': Phát hiện
-    moving:
-      'off': Không chuyển động
-      'on': Đang chuyển động
-    occupancy:
-      'off': Bình thường
-      'on': Phát hiện
-    opening:
-      'off': Đóng
-      'on': Mở
-    plug:
-      'off': Chưa cắm
-      'on': Đã cắm
-    power:
-      'off': Tắt
-      'on': Bật
-    presence:
-      'off': Vắng nhà
-      'on': Nhà
-    problem:
-      'off': OK
-      'on': Sự cố
-    running:
-      'off': Không chạy
-      'on': Đang chạy
-    safety:
-      'off': An toàn
-      'on': Không an toàn
-    smoke:
-      'off': Bình thường
-      'on': Phát hiện
-    sound:
-      'off': Bình thường
-      'on': Phát hiện
-    tamper:
-      'off': Bình thường
-      'on': Phát hiện can thiệp
-    update:
-      'off': Đã cập nhật
-      'on': Có bản cập nhật
-    vibration:
-      'off': Bình thường
-      'on': Phát hiện
-    window:
-      'off': Đóng
-      'on': Mở
-  bottom:
-    dock: Bảng trang
-    home: Trang chủ
-    'off': Không gì
-  card:
-    empty: Không có lịch sử cho khoảng này
-    high: Cao {{.V}} lúc {{.T}}
-    loading: Đang tải lịch sử…
-    low: Thấp {{.V}} lúc {{.T}}
-    now: Hiện tại {{.T}}
-    since: Từ {{.T}}
-  connected: Thiết lập màn hình này trong Tessera
-  empty: Cấu hình và thêm ô cho màn hình này ({{.Name}}) trong Tessera.
-  enable: Bật màn hình ngang hoặc dọc trong Cài đặt → Bảng điều khiển
-  energy:
-    battery: Pin
-    grid: Lưới điện
-    home: Nhà
-    other: Khác
-    solar: Điện mặt trời
-    untracked: Không theo dõi
-  in: trong {{.T}}
-  install: Cài Tessera Screen Manager trong Home Assistant, rồi thêm màn hình này vào.
-  key:
-    activate: Kích hoạt
-    press: Nhấn
-    run: Chạy
-  lapsed: Tessera không hoạt động
-  last:
-    date: Lần cuối {{.D}}
-    time: Lần cuối {{.T}}
-    yest: Hôm qua {{.T}}
-    yesterday: Hôm qua {{.T}}
-  light:
-    brightness: Độ sáng
-    effect: Hiệu ứng
-    effects: Hiệu ứng
-    hue: Màu
-    lamps: Đèn
-    warmth: Nhiệt độ màu
-  lock:
-    jammed: Kẹt
-    lock: Khóa
-    locked: Đã khóa
-    locking: Đang khóa
-    open:
-      _: Mở
-      key: Mở
-    opening: Đang mở
-    unlock: Mở khóa
-    unlocked: Đã mở khóa
-    unlocking: Đang mở khóa
-  never: Chưa từng chạy
-  now: Vừa xong
-  'off': Tessera đang tắt
-  paused: Tạm dừng {{.T}}
-  range:
-    day: 24 giờ
-    hour: 1 giờ
-    week: 7 ngày
-  refused: Bị từ chối
-  running: Đang chạy...
-  silent: Không trả lời
-  sun:
-    name: Mặt trời
-    rise: Bình minh {{.T}}
-    set: Hoàng hôn {{.T}}
-  turn:
-    cover: Che
-    deck: Bộ bài
-    fade: Mờ dần
-    none: Không
-    reveal: Mở ra
-    slide: Trượt
-    zoom: Thu phóng
-  updating: Đang cập nhật…
-  vacuum:
-    battery: Pin {{.N}}%
-    dock: Đế sạc
-    locate: Định vị
-    pause: Tạm dừng
-    start: Bắt đầu
-  waiting: Cài Tessera
-  weather:
-    clear-night: Đêm quang
-    cloudy: Nhiều mây
-    daily: Hằng ngày
-    exceptional: Bất thường
-    feels: Cảm giác như {{.T}}
-    fog: Sương mù
-    hail: Mưa đá
-    hourly: Hằng giờ
-    lightning: Sấm sét
-    lightning-rainy: Sấm sét, mưa
-    none: Không có dự báo
-    partlycloudy: Ít mây
-    pouring: Mưa lớn
-    pressure: Áp suất {{.P}}
-    rainy: Mưa
-    snowy: Tuyết
-    snowy-rainy: Tuyết, mưa
-    sunny: Nắng
-    visibility: Tầm nhìn {{.V}}
-    wind: Gió {{.W}}
-    windy: Gió
-    windy-variant: Gió, nhiều mây
+  starting: Tessera đang khởi động
 theme:
   custom:
     _: Tùy chỉnh

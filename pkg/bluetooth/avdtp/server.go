@@ -1,6 +1,10 @@
 package avdtp
 
-import "fmt"
+import (
+	"encoding/binary"
+	"fmt"
+	"time"
+)
 
 // AVDTP: a command in the wrong state is refused with BAD_STATE.
 
@@ -35,6 +39,8 @@ type Endpoint struct {
 	Config []Capability
 
 	Remote byte
+
+	Delay time.Duration
 }
 
 func (e *Endpoint) Codec() (SBC, bool) {
@@ -51,9 +57,12 @@ func (e *Endpoint) Codec() (SBC, bool) {
 
 type Server struct {
 	endpoints []*Endpoint
+	offer     SBC
+	caps      []Capability
 
 	Started func(*Endpoint)
 	Stopped func(*Endpoint)
+	Delayed func(*Endpoint)
 }
 
 func NewServer(seid byte) *Server {
@@ -61,6 +70,18 @@ func NewServer(seid byte) *Server {
 		endpoints: []*Endpoint{{
 			SEP: SEP{SEID: seid, Media: MediaAudio, TSEP: Sink},
 		}},
+		offer: SinkSBC(),
+		caps:  append(SinkCapabilities(), Capability{Category: CatDelayReporting}),
+	}
+}
+
+func NewSourceServer(seid byte) *Server {
+	return &Server{
+		endpoints: []*Endpoint{{
+			SEP: SEP{SEID: seid, Media: MediaAudio, TSEP: Source},
+		}},
+		offer: SourceSBC(),
+		caps:  append(capabilities(SourceSBC()), Capability{Category: CatDelayReporting}),
 	}
 }
 
@@ -105,6 +126,9 @@ func (s *Server) Handle(m Message) Message {
 
 	case SignalAbort:
 		return s.abort(m)
+
+	case SignalDelayReport:
+		return s.delayed(m)
 	}
 
 	// AVDTP: an unrecognised signal gets a general reject.
@@ -131,7 +155,7 @@ func (s *Server) capabilities(m Message) Message {
 	if e == nil {
 		return m.Reject(ErrorBadSEID)
 	}
-	return m.Accept(MarshalCapabilities(SinkCapabilities())...)
+	return m.Accept(MarshalCapabilities(s.caps)...)
 }
 
 func (s *Server) setConfig(m Message) Message {
@@ -169,7 +193,7 @@ func (s *Server) setConfig(m Message) Message {
 	if !sbc.Chosen() {
 		return m.RejectConfig(CatMediaCodec, ErrorBadPayloadFormat)
 	}
-	if !sbc.Within(SinkSBC()) {
+	if !sbc.Within(s.offer) {
 		return m.RejectConfig(CatMediaCodec, ErrorUnsupportedConfig)
 	}
 
@@ -298,10 +322,30 @@ func (s *Server) abort(m Message) Message {
 	return m.Accept()
 }
 
+// The delay is two bytes, big endian, in tenths of a millisecond.
+func (s *Server) delayed(m Message) Message {
+	if len(m.Data) < 3 {
+		return m.Reject(ErrorBadLength)
+	}
+	e := s.Endpoint(m.Data[0] >> 2)
+	if e == nil {
+		return m.Reject(ErrorBadSEID)
+	}
+	if e.State == Idle {
+		return m.Reject(ErrorBadState)
+	}
+	e.Delay = time.Duration(binary.BigEndian.Uint16(m.Data[1:])) * 100 * time.Microsecond
+	if s.Delayed != nil {
+		s.Delayed(e)
+	}
+	return m.Accept()
+}
+
 func (s *Server) release(e *Endpoint) {
 	e.State = Idle
 	e.Config = nil
 	e.Remote = 0
+	e.Delay = 0
 }
 
 func (s *Server) Forget() {

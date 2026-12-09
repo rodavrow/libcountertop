@@ -2,6 +2,8 @@ package musicassistant
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
@@ -85,6 +87,53 @@ func TestTheQueueFillsAndPlaysByItemID(t *testing.T) {
 	until(t, func() bool { _, played := ha.state(); return len(played) == 1 })
 	if _, played := ha.state(); played[0] != "aabbccddeeff/q4" {
 		t.Errorf("played %v", played)
+	}
+}
+
+func TestANewTrackKeepsTheListUntilTheNextOneArrives(t *testing.T) {
+	ha := &fakeHA{}
+	q, changed := queue(ha)
+	q.Ahead(two)
+	<-changed
+
+	three := nowplaying.Now{Title: "Three", Artist: "C"}
+	if got := q.Ahead(three); len(got) != 2 {
+		t.Fatalf("right after the track changed the list was %+v", got)
+	}
+	until(t, func() bool {
+		asks, _ := ha.state()
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		return asks == 2 && !q.asking
+	})
+	select {
+	case <-changed:
+		t.Error("the same list fetched again was announced as a change")
+	default:
+	}
+}
+
+func TestAPictureThatFailedIsAskedForAgain(t *testing.T) {
+	var mu sync.Mutex
+	served := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		served++
+		if served == 1 {
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("jpeg"))
+	}))
+	defer srv.Close()
+
+	q := New(Options{Client: srv.Client()})
+	tracks := []homeassistant.QueuedTrack{{Title: "Three", Image: srv.URL + "/3.jpg"}}
+	q.picture(tracks)
+	q.picture(tracks)
+	if got := q.art[srv.URL+"/3.jpg"]; string(got) != "jpeg" {
+		t.Errorf("after a failure and a retry the picture is %q", got)
 	}
 }
 

@@ -233,10 +233,60 @@ func TestSendingWaitsForTheControllerToCatchUp(t *testing.T) {
 	settles(t, func() bool { return sent.n() >= 7 })
 }
 
+func connectionComplete(h Handle) []byte {
+	out := []byte{typeEvent, pair.EventConnectionComplete, 11, 0x00}
+	out = binary.LittleEndian.AppendUint16(out, uint16(h))
+	return append(out, 1, 2, 3, 4, 5, 6, pair.LinkACL, 0)
+}
+
+func TestASpeakerThatStopsAnsweringLeavesTheOtherLinkSending(t *testing.T) {
+	d := &deciding{reply: [][]byte{make([]byte, 200)}}
+	chip, stop := serving(t, d, 32, 4)
+	defer stop()
+
+	var sent counter
+	go func() { _, _ = io.Copy(&sent, chip) }()
+
+	_, _ = chip.Write(connectionComplete(1))
+	_, _ = chip.Write(connectionComplete(2))
+	settles(t, func() bool { events, _, _ := d.saw(); return events >= 2 })
+
+	_, _ = chip.Write(aclOf(1, boundaryFlushable, []byte{0x00, 0x00, 0x40, 0x00}))
+	settles(t, func() bool { return sent.to(1) >= 2 })
+	time.Sleep(50 * time.Millisecond)
+	if got := sent.to(1); got != 2 {
+		t.Errorf("the link that never answers got %d buffers of four shared by two", got)
+	}
+
+	_, _ = chip.Write(aclOf(2, boundaryFlushable, []byte{0x00, 0x00, 0x40, 0x00}))
+	settles(t, func() bool { return sent.to(2) >= 2 })
+
+	_, _ = chip.Write(
+		[]byte{typeEvent, pair.EventDisconnectionComplete, 0x04, 0x00, 0x01, 0x00, 0x08},
+	)
+	for range 5 {
+		_, _ = chip.Write(
+			[]byte{typeEvent, eventCompletedPackets, 0x05, 0x01, 0x02, 0x00, 0x01, 0x00},
+		)
+		time.Sleep(5 * time.Millisecond)
+	}
+	settles(t, func() bool { return sent.to(2) >= 7 })
+	if got := sent.to(1); got != 2 {
+		t.Errorf("the link that left sent %d after it was gone", got)
+	}
+}
+
 type counter struct {
 	mu   sync.Mutex
 	seen int
+	by   map[Handle]int
 	held []byte
+}
+
+func (c *counter) to(h Handle) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.by[h]
 }
 
 func (c *counter) Write(b []byte) (int, error) {
@@ -273,6 +323,10 @@ func (c *counter) Write(b []byte) (int, error) {
 		}
 		if c.held[0] == typeACL {
 			c.seen++
+			if c.by == nil {
+				c.by = map[Handle]int{}
+			}
+			c.by[Handle(binary.LittleEndian.Uint16(c.held[1:])&handleMask)]++
 		}
 		c.held = c.held[n:]
 	}

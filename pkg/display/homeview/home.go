@@ -481,14 +481,8 @@ type Visuals interface {
 	WeatherRow() (menu.Row, func(int))
 }
 
-type Listener interface {
-	Hint() (title, body string)
-	Turns() bool
-}
-
 type Renderer struct {
 	options Dependencies
-	tessera Listener
 	grid    gridDraft
 }
 
@@ -535,8 +529,6 @@ func (d *gridDraft) shown(saved schema.TesseraGrid) schema.TesseraGrid {
 	}
 	return d.held.Or(saved)
 }
-
-func (view *Renderer) Listen(l Listener) { view.tessera = l }
 
 func New(o Dependencies) *Renderer {
 	view := &Renderer{options: o}
@@ -754,12 +746,6 @@ func (view *Renderer) tesseraRows() ([]menu.Row, []func(int)) {
 		rows []menu.Row
 		taps []func(int)
 	)
-	if t := view.tessera; t != nil && !engine.Firmware() {
-		if title, body := t.Hint(); title != "" {
-			rows = append(rows, menu.Row{Label: title, Hint: body})
-			taps = append(taps, nil)
-		}
-	}
 	g := view.grid.shown(engine.Grid())
 	back := engine.ReturnHome()
 	rows = append(rows,
@@ -781,27 +767,6 @@ func (view *Renderer) tesseraRows() ([]menu.Row, []func(int)) {
 		nil,
 		func(int) { engine.SetReturnHome(!back) },
 	)
-	if t := view.tessera; t != nil && t.Turns() && !engine.Firmware() {
-		wide, tall := engine.Landscape(), engine.Portrait()
-		rows = append(rows,
-			menu.Row{
-				Glyph: gogui.IconDesktop,
-				Label: say.T("home.tessera.landscape"),
-				Kind:  menu.Toggle,
-				On:    wide,
-			},
-			menu.Row{
-				Glyph: gogui.IconMobile,
-				Label: say.T("home.tessera.portrait"),
-				Kind:  menu.Toggle,
-				On:    tall,
-			},
-		)
-		taps = append(taps,
-			func(int) { engine.SetLandscape(!wide) },
-			func(int) { engine.SetPortrait(!tall) },
-		)
-	}
 	if engine.Firmware() {
 		r, t := view.embeddedRows()
 		rows, taps = append(rows, r...), append(taps, t...)

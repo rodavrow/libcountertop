@@ -42,13 +42,20 @@ type fakeQueue struct {
 	mu      sync.Mutex
 	samples []int16
 	times   int
-	duck    float32
+	pulled  uint64
+	heard   uint64
 }
 
-func (h *fakeQueue) Duck(gain float32) {
+func (h *fakeQueue) Pulled() uint64 {
 	h.mu.Lock()
-	h.duck = gain
-	h.mu.Unlock()
+	defer h.mu.Unlock()
+	return h.pulled
+}
+
+func (h *fakeQueue) Heard() uint64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.heard
 }
 
 func (h *fakeQueue) Speed(times int) {
@@ -64,8 +71,7 @@ func (h *fakeQueue) Play(
 	h.samples = append(h.samples, s...)
 	h.mu.Unlock()
 }
-func (h *fakeQueue) Drain()               { h.Take() }
-func (h *fakeQueue) Adjust(func([]int16)) {}
+func (h *fakeQueue) Drain() { h.Take() }
 
 func (h *fakeQueue) Take() []int16 {
 	h.mu.Lock()
@@ -222,20 +228,6 @@ func (b *broken) Read(ctx context.Context, pcm []int16) (int, error) {
 
 func (b *broken) Stop() { b.stops.Add(1) }
 
-func TestUnduckingRestoresTheQueueAtOnce(t *testing.T) {
-	o := newOutput()
-	q := &fakeQueue{}
-	o.q = q
-	o.Duck(true)
-	if q.duck >= 1 {
-		t.Fatalf("ducked queue gain %v", q.duck)
-	}
-	o.Duck(false)
-	if q.duck != 1 {
-		t.Errorf("unducked queue gain %v, want 1", q.duck)
-	}
-}
-
 func TestAReadThatFailsAfterAHandoffStopsNothing(t *testing.T) {
 	o := newOutput()
 	o.q = &fakeQueue{}
@@ -325,23 +317,23 @@ func TestAMetadataChangeLeavesAPauseAlone(t *testing.T) {
 }
 
 func TestPositionIsWhatHasBeenHeard(t *testing.T) {
-	q := &fakeQueue{}
+	q := &fakeQueue{pulled: 96000, heard: 90000}
 	o := newOutput()
 	o.q = q
 	src := &endless{ending{start: 30 * time.Second}}
 	o.Play(src)
 	t.Cleanup(func() { o.Stop(src) })
-	filled(t, q)
-
-	o.feed.Lock()
-	q.mu.Lock()
-	q.samples = q.samples[48000/2*2:]
-	q.mu.Unlock()
-	o.feed.Unlock()
 	o.Pause(src)
 
+	if at, _ := o.Position(src); at != 30*time.Second {
+		t.Errorf("position %v before the new track was heard, want 30s", at)
+	}
+
+	q.mu.Lock()
+	q.heard = 96000 + 24000
+	q.mu.Unlock()
 	if at, _ := o.Position(src); at != 30*time.Second+500*time.Millisecond {
-		t.Errorf("position %v after half a second played from 30s", at)
+		t.Errorf("position %v after half a second heard from 30s", at)
 	}
 }
 

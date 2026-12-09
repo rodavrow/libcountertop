@@ -9,6 +9,7 @@ const (
 	SinkPSM    = l2cap.PSMAVDTP
 	ControlPSM = l2cap.PSMAVCTP
 	BrowsePSM  = l2cap.PSMAVCTPBrowse
+	ArtPSM     = 0x1005
 )
 
 const RemoteFeatures = sdp.CategoryPlayer | sdp.CategoryAmplifier |

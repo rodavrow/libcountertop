@@ -1,7 +1,9 @@
-https://github.com/FDH2/UxPlay 48f5ce47c9
+https://github.com/FDH2/UxPlay dcbeb07
 lib/ with playfair/, fairplay_v2/, llhttp/ and mdnsd/; lib/dns_sd/ and the GStreamer renderers left out
 mdnsd/dnssd_mdnsd.c names the mDNS host from the AirPlay name and hardware address, not gethostname()
 dnssd.c gives each device its own pi (AIRPLAY_PI's last group replaced by the hardware address), used by mdnsd and /info
 raop.c calls conn_destroy for every connection except the local HLS ones
 raop_rtp_mirror.c calls video_set_codec_and_size on every codec header, not only the first
 http_handlers.h passes setProperty?muted to an added on_video_mute callback
+raop_handlers.h answers ANNOUNCE and a header-form SETUP (Transport) for unencrypted ALAC 44100/16/2, and refuses an SDP carrying rsaaeskey or fpaeskey
+raop_buffer.c passes audio through undecrypted when it is given no AES key

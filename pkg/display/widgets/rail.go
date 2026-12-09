@@ -105,8 +105,11 @@ func (kit *Toolkit) Rail(w *gogui.Window, options RailOptions) gogui.View {
 	case schema.EdgeBottom:
 		cfg.HAlign, cfg.VAlign = gogui.HAlignCenter, gogui.VAlignBottom
 	}
-	if close == nil {
-		return gogui.Column(cfg)
+	if close != nil {
+		cfg.OnClick = func(e gogui.EventCtx) {
+			e.Consume()
+			close()
+		}
 	}
-	return kit.Pressable(gogui.Column, cfg, func(gogui.EventCtx) { close() })
+	return gogui.Column(cfg)
 }

@@ -10,9 +10,10 @@ import (
 )
 
 type announcementBackground struct {
-	mu         sync.Mutex
-	down, duck bool
-	mix        bool
+	mu     sync.Mutex
+	down   bool
+	mix    bool
+	ducked *atomic.Bool
 }
 
 func (p *announcementBackground) Stand(on bool) {
@@ -21,28 +22,21 @@ func (p *announcementBackground) Stand(on bool) {
 	p.down = on
 }
 
-func (p *announcementBackground) Duck(on bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.duck = on
-}
-
-func (*announcementBackground) Requeue() {}
-
 func (p *announcementBackground) MixAnnouncements() bool { return p.mix }
 
 func (p *announcementBackground) check(t *testing.T, down, duck bool) {
 	t.Helper()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.down != down || p.duck != duck {
-		t.Fatalf("background down=%v duck=%v, want %v/%v", p.down, p.duck, down, duck)
+	if p.down != down || p.ducked.Load() != duck {
+		t.Fatalf("background down=%v duck=%v, want %v/%v", p.down, p.ducked.Load(), down, duck)
 	}
 }
 
 func announcementDriver(mix bool) (*Driver[*fake], *announcementBackground) {
-	d := driver()
-	p := &announcementBackground{mix: mix}
+	speaker := &fake{}
+	d := NewDriver(speaker)
+	p := &announcementBackground{mix: mix, ducked: &speaker.ducked}
 	d.Backgrounds().Took(p)
 	return d, p
 }
@@ -156,14 +150,16 @@ type queuedAnnouncementSpeaker struct {
 }
 
 func (p *queuedAnnouncementSpeaker) Queued() int { return int(p.queued.Load()) }
-func (p *queuedAnnouncementSpeaker) Drain()      { p.queued.Store(0) }
+
+func (p *queuedAnnouncementSpeaker) Latency() time.Duration { return 0 }
+func (p *queuedAnnouncementSpeaker) Drain()                 { p.queued.Store(0) }
 
 func TestAnnouncementDuckingLastsUntilForegroundQueueDrains(t *testing.T) {
 	for _, failed := range []bool{false, true} {
 		speaker := &queuedAnnouncementSpeaker{}
 		speaker.queued.Store(48)
 		d := NewDriver(speaker)
-		p := &announcementBackground{mix: true}
+		p := &announcementBackground{mix: true, ducked: &speaker.ducked}
 		d.Backgrounds().Took(p)
 		failure := errors.New("failed after preannouncement was queued")
 		c := d.Announce(func(context.Context, *queuedAnnouncementSpeaker) error {

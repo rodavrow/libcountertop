@@ -33,6 +33,112 @@ type outbound struct {
 	pdu    []byte
 }
 
+type lane struct {
+	out  chan []byte
+	stop context.CancelFunc
+}
+
+type lanes struct {
+	ctx      context.Context
+	s        *Session
+	workers  *sync.WaitGroup
+	commands chan []byte
+
+	mu    sync.Mutex
+	links map[Handle]lane
+}
+
+func newLanes(ctx context.Context, s *Session, workers *sync.WaitGroup) *lanes {
+	l := &lanes{
+		ctx:      ctx,
+		s:        s,
+		workers:  workers,
+		commands: make(chan []byte, queued),
+		links:    map[Handle]lane{},
+	}
+	workers.Go(l.commanding)
+	return l
+}
+
+func (l *lanes) commanding() {
+	for {
+		select {
+		case <-l.ctx.Done():
+			return
+		case raw := <-l.commands:
+			if _, err := l.s.Write(raw); err != nil {
+				slog.Warn("bluetooth writing a command", "err", err)
+			}
+		}
+	}
+}
+
+func (l *lanes) post(o outbound) error {
+	if o.raw != nil {
+		select {
+		case l.commands <- o.raw:
+			return nil
+		case <-l.ctx.Done():
+			return l.ctx.Err()
+		default:
+			return fmt.Errorf("ble: %d commands already waiting to go out", queued)
+		}
+	}
+	link := l.link(o.handle)
+	select {
+	case link.out <- o.pdu:
+		return nil
+	case <-l.ctx.Done():
+		return l.ctx.Err()
+	default:
+		return fmt.Errorf("ble: %d things already waiting to go out to %#04x", queued, o.handle)
+	}
+}
+
+func (l *lanes) link(h Handle) lane {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if link, ok := l.links[h]; ok {
+		return link
+	}
+	ctx, stop := context.WithCancel(l.ctx)
+	link := lane{out: make(chan []byte, queued), stop: stop}
+	l.links[h] = link
+	l.workers.Go(func() { l.writing(ctx, h, link.out) })
+	return link
+}
+
+func (l *lanes) writing(ctx context.Context, h Handle, out <-chan []byte) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case pdu := <-out:
+			if err := l.s.Send(ctx, h, pdu); err != nil && ctx.Err() == nil {
+				slog.Warn("bluetooth writing data", "handle", h, "err", err)
+			}
+		}
+	}
+}
+
+func (l *lanes) waiting(h Handle) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if link, ok := l.links[h]; ok {
+		return len(link.out)
+	}
+	return 0
+}
+
+func (l *lanes) gone(h Handle) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if link, ok := l.links[h]; ok {
+		link.stop()
+		delete(l.links, h)
+	}
+}
+
 func Serve(ctx context.Context, s *Session, on Classic) error {
 	got, release := s.Take(s.classicWants)
 	defer release()
@@ -45,12 +151,19 @@ func Serve(ctx context.Context, s *Session, on Classic) error {
 	var workers sync.WaitGroup
 	defer func() { stop(); workers.Wait() }()
 
-	out := make(chan outbound, queued)
-	workers.Go(func() { writing(ctx, s, out) })
+	out := newLanes(ctx, s, &workers)
+	s.acl.mu.Lock()
+	s.acl.lanes = out
+	s.acl.mu.Unlock()
+	defer func() {
+		s.acl.mu.Lock()
+		s.acl.lanes = nil
+		s.acl.mu.Unlock()
+	}()
 
 	if speaks, ok := on.(Sends); ok {
 		speaks.Sending(func(handle uint16, pdu []byte) error {
-			return post(ctx, out, outbound{handle: Handle(handle), pdu: pdu})
+			return out.post(outbound{handle: Handle(handle), pdu: pdu})
 		})
 		defer speaks.Sending(nil)
 	}
@@ -70,65 +183,23 @@ func Serve(ctx context.Context, s *Session, on Classic) error {
 		}
 
 		if g.kind == typeACL {
-			if err := carry(ctx, on, parts, out, g.acl); err != nil {
+			if err := carry(on, parts, out, g.acl); err != nil {
 				slog.Warn("bluetooth data", "err", err)
 			}
 			continue
 		}
 
-		if err := answer(ctx, on, parts, out, g.event); err != nil {
+		if err := answer(on, parts, out, g.event); err != nil {
 			slog.Warn("bluetooth event", "code", g.event.Code, "err", err)
 		}
 	}
 }
 
-func writing(ctx context.Context, s *Session, out <-chan outbound) {
-	for {
-		var o outbound
-
-		select {
-		case <-ctx.Done():
-			return
-		case o = <-out:
-		}
-
-		if o.raw != nil {
-			if _, err := s.Write(o.raw); err != nil {
-				slog.Warn("bluetooth writing a command", "err", err)
-			}
-			continue
-		}
-
-		if err := s.Send(ctx, o.handle, o.pdu); err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			slog.Warn("bluetooth writing data", "err", err)
-		}
-	}
-}
-
-func post(ctx context.Context, out chan<- outbound, o outbound) error {
-	select {
-	case out <- o:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	default:
-		return fmt.Errorf("ble: %d things already waiting to go out", queued)
-	}
-}
-
-func answer(
-	ctx context.Context,
-	on Classic,
-	parts *reassembler,
-	out chan<- outbound,
-	e event,
-) error {
+func answer(on Classic, parts *reassembler, out *lanes, e event) error {
 	if e.Code == pair.EventDisconnectionComplete {
 		if h, ok := pair.Handle(e.Params); ok {
 			parts.forget(Handle(h))
+			out.gone(Handle(h))
 			on.Gone(h)
 		}
 	}
@@ -143,20 +214,14 @@ func answer(
 		if err != nil {
 			return err
 		}
-		if err := post(ctx, out, outbound{raw: cmd}); err != nil {
+		if err := out.post(outbound{raw: cmd}); err != nil {
 			return fmt.Errorf("sending %s: %w", c, err)
 		}
 	}
 	return nil
 }
 
-func carry(
-	ctx context.Context,
-	on Classic,
-	parts *reassembler,
-	out chan<- outbound,
-	a aclPacket,
-) error {
+func carry(on Classic, parts *reassembler, out *lanes, a aclPacket) error {
 	pdu, err := parts.add(a)
 	if err != nil {
 		return err
@@ -171,7 +236,7 @@ func carry(
 	}
 
 	for _, reply := range said {
-		if err := post(ctx, out, outbound{handle: a.Handle, pdu: reply}); err != nil {
+		if err := out.post(outbound{handle: a.Handle, pdu: reply}); err != nil {
 			return err
 		}
 	}

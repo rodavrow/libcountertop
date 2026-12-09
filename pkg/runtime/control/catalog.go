@@ -2,6 +2,7 @@ package control
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -136,13 +137,21 @@ func toggleCommand(name, short string, action func(bool)) *cobra.Command {
 	)
 }
 
-func Under(run func([]string) (string, error), verb string) func([]string) (string, error) {
-	return func(args []string) (string, error) { return run(append([]string{verb}, args...)) }
+func Under(run func([]string) (string, error), verbs ...string) func([]string) (string, error) {
+	return func(args []string) (string, error) { return run(append(slices.Clone(verbs), args...)) }
 }
 
 func BluetoothCommand(run func([]string) (string, error)) *cobra.Command {
 	cmd := Group("bluetooth", "Inspect the Bluetooth audio sink and connected player", "")
 	cmd.AddCommand(
+		Says(
+			&cobra.Command{
+				Use:   "radio",
+				Short: "The radio's scan settings, buffers, links, sources and speakers",
+				Args:  cobra.NoArgs,
+			},
+			Under(run, "radio"),
+		),
 		Says(
 			&cobra.Command{
 				Use:   "trace [MILLISECONDS]",
@@ -196,5 +205,65 @@ func BluetoothCommand(run func([]string) (string, error)) *cobra.Command {
 			Under(run, "queue"),
 		),
 	)
+
+	out := Says(
+		&cobra.Command{
+			Use:   "out",
+			Short: "Speakers and headphones this device plays to",
+			Args:  cobra.NoArgs,
+		},
+		Under(run, "out"),
+	)
+	out.AddCommand(
+		Says(
+			&cobra.Command{
+				Use:   "scan [SECONDS]",
+				Short: "List nearby speakers and headphones",
+				Args:  cobra.MaximumNArgs(1),
+			},
+			Under(run, "out", "scan"),
+		),
+		Says(
+			&cobra.Command{
+				Use:   "connect ADDRESS",
+				Short: "Pair with and connect to a speaker",
+				Args:  cobra.ExactArgs(1),
+			},
+			Under(run, "out", "connect"),
+		),
+		Says(
+			&cobra.Command{
+				Use:   "disconnect ADDRESS",
+				Short: "Disconnect a speaker and keep it",
+				Args:  cobra.ExactArgs(1),
+			},
+			Under(run, "out", "disconnect"),
+		),
+		Says(
+			&cobra.Command{
+				Use:   "forget ADDRESS",
+				Short: "Disconnect and unpair a speaker",
+				Args:  cobra.ExactArgs(1),
+			},
+			Under(run, "out", "forget"),
+		),
+		Says(
+			&cobra.Command{
+				Use:   "offset ADDRESS MS",
+				Short: "Add to a speaker's reported delay, -200 to 200 ms",
+				Args:  cobra.ExactArgs(2),
+			},
+			Under(run, "out", "offset"),
+		),
+		Says(
+			&cobra.Command{
+				Use:   "room ADDRESS on|off",
+				Short: "Mark a speaker as in this room, so its sound is cancelled from the microphones",
+				Args:  cobra.ExactArgs(2),
+			},
+			Under(run, "out", "room"),
+		),
+	)
+	cmd.AddCommand(out)
 	return cmd
 }

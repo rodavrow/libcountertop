@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/ygelfand/libcountertop/pkg/audio/background"
-	"github.com/ygelfand/libcountertop/pkg/audio/ducking"
 	"github.com/ygelfand/libcountertop/pkg/audio/noise"
 	"github.com/ygelfand/libcountertop/pkg/fetch"
 	"github.com/ygelfand/libcountertop/pkg/runtime/safe"
@@ -52,8 +51,6 @@ type Stream struct {
 	rewind []int16
 
 	write sync.Mutex
-
-	gain, target float32
 }
 
 type track struct {
@@ -72,16 +69,11 @@ func New(options Options) *Stream {
 	if options.Changed == nil {
 		options.Changed = func() {}
 	}
-	if options.DuckDB == nil {
-		options.DuckDB = func() float64 { return ducking.DefaultDB }
-	}
 	return &Stream{
 		options: options,
 		out:     options.Sink,
 		bg:      options.Arbitration,
 		changed: options.Changed,
-		gain:    1,
-		target:  1,
 		parent:  context.Background(),
 		running: true,
 	}
@@ -103,19 +95,6 @@ func (m *Stream) Close() error {
 	m.Stop()
 	m.workers.Wait()
 	return nil
-}
-
-func (m *Stream) Duck(on bool) {
-	if m == nil {
-		return
-	}
-	level := float32(1)
-	if on {
-		level = ducking.Gain(m.options.DuckDB())
-	}
-	m.write.Lock()
-	m.target = level
-	m.write.Unlock()
 }
 
 func (m *Stream) Play(url string) {
@@ -218,6 +197,7 @@ func (m *Stream) Pause() {
 	m.regate()
 	m.mu.Unlock()
 
+	m.bg.Paused(m, true)
 	if m.bg.Owns(m) {
 		m.keep()
 	}
@@ -238,6 +218,7 @@ func (m *Stream) Unpause() {
 	m.regate()
 	m.mu.Unlock()
 
+	m.bg.Paused(m, false)
 	m.changed()
 }
 
@@ -513,32 +494,7 @@ func (m *Stream) queue(t *track, samples []int16) {
 		return
 	}
 
-	m.attenuate(samples)
 	m.out.Play(samples)
-}
-
-func (m *Stream) Requeue() {
-	m.write.Lock()
-	defer m.write.Unlock()
-
-	m.out.Adjust(m.attenuate)
-}
-
-func (m *Stream) attenuate(samples []int16) {
-	if m.gain == 1 && m.target == 1 {
-		return
-	}
-
-	step := float32(1.0) / float32(m.options.Rate*m.options.Channels*60/1000)
-	for i, s := range samples {
-		switch {
-		case m.gain < m.target:
-			m.gain = min(m.gain+step, m.target)
-		case m.gain > m.target:
-			m.gain = max(m.gain-step, m.target)
-		}
-		samples[i] = int16(float32(s) * m.gain)
-	}
 }
 
 // Home Assistant streams ffmpeg's WAV with header sizes written before the length was known.
@@ -597,7 +553,6 @@ func supported(fmtChunk []byte, format Format) error {
 type Sink interface {
 	Play([]int16)
 	Take() []int16
-	Adjust(func([]int16))
 	Drain()
 	Queued() int
 }
@@ -607,13 +562,13 @@ type Producer = background.Producer
 type Arbitration interface {
 	Took(Producer)
 	Gave(Producer)
+	Paused(p Producer, on bool)
 	Owns(Producer) bool
 }
 type Options struct {
 	Sink           Sink
 	Arbitration    Arbitration
 	Rate, Channels int
-	DuckDB         func() float64
 	Changed        func()
 }
 type Format struct{ Rate, Channels int }

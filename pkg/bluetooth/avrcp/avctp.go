@@ -6,7 +6,10 @@ import (
 	"fmt"
 )
 
-var ErrShort = errors.New("avrcp: shorter than its header says")
+var (
+	ErrShort   = errors.New("avrcp: shorter than its header says")
+	ErrRefused = errors.New("avrcp: a listing was refused")
+)
 
 const PID = 0x110e
 

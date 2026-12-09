@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-#define AIRPLAY_VERSION 7
+#define AIRPLAY_VERSION 9
 
 #define AIRPLAY_PORT 7000
 #define AIRPLAY_MIRROR_PORT 7100
@@ -28,7 +28,13 @@
 #define MSG_PAIRED 'D'
 #define MSG_VOLUME 'L'
 #define MSG_MUTE 'U'
+#define MSG_METADATA 'I'
+#define MSG_COVERART 'G'
+#define MSG_PROGRESS 'H'
+#define MSG_REMOTE 'J'
+#define MSG_REMOTE 'J'
 #define MSG_LEVEL 'B'
+#define MSG_FLUSH 'F'
 
 #define CODEC_H264 1
 #define CODEC_H265 2
@@ -95,4 +101,11 @@ struct airplay_position {
     int64_t at_us;
     int64_t length_us;
     int64_t state;
+};
+
+struct airplay_progress {
+    uint32_t start;
+    uint32_t current;
+    uint32_t end;
+    uint32_t rate;
 };

@@ -24,8 +24,9 @@ type wire struct {
 	classic *credit
 	le      *credit
 	isLE    map[Handle]bool
-	held    map[Handle]int
+	links   map[Handle]bool
 	sending map[Handle]*sync.Mutex
+	lanes   *lanes
 }
 
 func (s *Session) pools() (classic, le *credit, err error) {
@@ -56,8 +57,24 @@ func (s *Session) pools() (classic, le *credit, err error) {
 	defer s.acl.mu.Unlock()
 	if s.acl.classic == nil {
 		s.acl.classic, s.acl.le = classic, le
+		for h := range s.acl.links {
+			s.poolOf(h).join(h)
+		}
 	}
 	return s.acl.classic, s.acl.le, nil
+}
+
+func (s *Session) Held(h Handle) (fragments, size int) {
+	s.acl.mu.Lock()
+	defer s.acl.mu.Unlock()
+	pool := s.acl.classic
+	if s.acl.isLE[h] {
+		pool = s.acl.le
+	}
+	if pool == nil {
+		return 0, 0
+	}
+	return pool.holding(h), pool.size
 }
 
 func (s *Session) Send(ctx context.Context, h Handle, pdu []byte) error {
@@ -79,13 +96,11 @@ func (s *Session) Send(ctx context.Context, h Handle, pdu []byte) error {
 	defer order.Unlock()
 
 	for _, f := range frames {
-		if err := pool.take(ctx); err != nil {
+		if err := pool.take(ctx, h); err != nil {
 			return err
 		}
-		s.hold(h, 1)
 		if _, err := s.Write(f); err != nil {
-			s.hold(h, -1)
-			_ = pool.give(1)
+			_ = pool.give(h, 1)
 			return err
 		}
 	}
@@ -112,13 +127,11 @@ func (s *Session) sender(h Handle) *sync.Mutex {
 	return m
 }
 
-func (s *Session) hold(h Handle, n int) {
-	s.acl.mu.Lock()
-	defer s.acl.mu.Unlock()
-	if s.acl.held == nil {
-		s.acl.held = map[Handle]int{}
+func (s *Session) poolOf(h Handle) *credit {
+	if s.acl.isLE[h] {
+		return s.acl.le
 	}
-	s.acl.held[h] += n
+	return s.acl.classic
 }
 
 func (s *Session) completed(e event) {
@@ -130,17 +143,25 @@ func (s *Session) completed(e event) {
 	s.acl.mu.Lock()
 	defer s.acl.mu.Unlock()
 	for _, d := range done {
-		pool := s.acl.classic
-		if s.acl.isLE[d.Handle] {
-			pool = s.acl.le
-		}
+		pool := s.poolOf(d.Handle)
 		if pool == nil {
 			continue
 		}
-		s.acl.held[d.Handle] -= d.Count
-		if err := pool.give(d.Count); err != nil {
+		if err := pool.give(d.Handle, d.Count); err != nil {
 			slog.Warn("bluetooth completed packets", "handle", d.Handle, "err", err)
 		}
+	}
+}
+
+func (s *Session) linked(h Handle) {
+	s.acl.mu.Lock()
+	defer s.acl.mu.Unlock()
+	if s.acl.links == nil {
+		s.acl.links = map[Handle]bool{}
+	}
+	s.acl.links[h] = true
+	if pool := s.poolOf(h); pool != nil {
+		pool.join(h)
 	}
 }
 
@@ -151,20 +172,23 @@ func (s *Session) joined(h Handle) {
 		s.acl.isLE = map[Handle]bool{}
 	}
 	s.acl.isLE[h] = true
+	if s.acl.links == nil {
+		s.acl.links = map[Handle]bool{}
+	}
+	s.acl.links[h] = true
+	if s.acl.le != nil {
+		s.acl.le.join(h)
+	}
 }
 
 func (s *Session) left(h Handle) {
 	s.acl.mu.Lock()
 	defer s.acl.mu.Unlock()
-	pool := s.acl.classic
-	if s.acl.isLE[h] {
-		pool = s.acl.le
+	if pool := s.poolOf(h); pool != nil {
+		pool.leave(h)
 	}
-	if n := s.acl.held[h]; n > 0 && pool != nil {
-		_ = pool.give(n)
-	}
-	delete(s.acl.held, h)
 	delete(s.acl.isLE, h)
+	delete(s.acl.links, h)
 	delete(s.acl.sending, h)
 }
 
@@ -173,6 +197,10 @@ func (s *Session) track(e event) func() {
 	case pair.EventDisconnectionComplete:
 		if h, ok := pair.Handle(e.Params); ok {
 			return func() { s.left(Handle(h)) }
+		}
+	case pair.EventConnectionComplete:
+		if len(e.Params) >= 3 && e.Params[0] == 0 {
+			s.linked(Handle(binary.LittleEndian.Uint16(e.Params[1:]) & handleMask))
 		}
 	case eventLEMeta:
 		if len(e.Params) >= 4 && (e.Params[0] == leConnectionComplete ||

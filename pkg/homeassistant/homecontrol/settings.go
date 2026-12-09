@@ -23,8 +23,6 @@ const (
 	tesseraColumns = "tessera.columns"
 	tesseraRows    = "tessera.rows"
 	tesseraReturn  = "tessera.home_after_idle"
-	tesseraWide    = "tessera.landscape"
-	tesseraTall    = "tessera.portrait"
 	tesseraThemed  = "tessera.themed"
 	tesseraTurn    = "tessera.turn"
 	tesseraBottom  = "tessera.bottom"
@@ -76,14 +74,6 @@ func (e *Engine) table() *setting.Table[config.Home] {
 		setting.Flag(
 			Setting{Name: tesseraReturn, Group: Group, Icon: "mdi:home-import-outline"},
 			func(h *config.Home) *bool { return &h.Return },
-		),
-		setting.Flag(
-			Setting{Name: tesseraWide, Group: Group, Icon: "mdi:phone-rotate-landscape"},
-			func(h *config.Home) *bool { return &h.Wide },
-		),
-		setting.Flag(
-			Setting{Name: tesseraTall, Group: Group, Icon: "mdi:phone-rotate-portrait"},
-			func(h *config.Home) *bool { return &h.Tall },
 		),
 		setting.Flag(
 			Setting{Name: tesseraThemed, Group: Group, Icon: "mdi:palette"},
@@ -233,7 +223,7 @@ func (e *Engine) store(s Setting, v string) error {
 		e.cache.clear()
 	}
 	switch s.Name {
-	case enabled, dashboardMode, tesseraWide, tesseraTall:
+	case enabled, dashboardMode:
 		e.Speaking.Emit(e.Speaks())
 	case tesseraColumns, tesseraRows:
 		e.Regrid.Emit(e.Grid())

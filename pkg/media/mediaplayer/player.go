@@ -33,7 +33,6 @@ type Options[P Speaker] struct {
 	Media          pcm.Sink
 	Sound          *sound.Driver[P]
 	Rate, Channels int
-	DuckDB         func() float64
 	Volume         Volume
 	Changed        func()
 	Device         uint32
@@ -44,6 +43,7 @@ type Options[P Speaker] struct {
 
 type Player[P Speaker] struct {
 	Begun hook.Hook[nowplaying.Source]
+	Shown hook.Hook[nowplaying.Now]
 
 	mp     *esphome.MediaPlayer
 	title  *esphome.TextSensor
@@ -123,7 +123,6 @@ func New[P Speaker](o Options[P]) *Player[P] {
 		Rate:        o.Rate,
 		Channels:    o.Channels,
 		Changed:     p.Changed,
-		DuckDB:      o.DuckDB,
 		Arbitration: o.Sound.Backgrounds(),
 	})
 	p.mp.SetState(esphome.MediaPlayerIdle)
@@ -246,6 +245,7 @@ func (p *Player[P]) Changed() {
 	if p.notify != nil {
 		p.notify()
 	}
+	p.Shown.Emit(now)
 }
 
 func (p *Player[P]) state() esphome.MediaPlayerState {

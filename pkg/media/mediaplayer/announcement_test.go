@@ -16,15 +16,15 @@ import (
 type announcementSink struct {
 	speaker
 	samples atomic.Int32
+	ducked  atomic.Bool
 }
 
 func (s *announcementSink) PlayVoice(pcm []int16) { s.samples.Add(int32(len(pcm))) }
+func (s *announcementSink) DuckMedia(on bool)     { s.ducked.Store(on) }
 
-type announcementMusic struct{ held, ducked atomic.Bool }
+type announcementMusic struct{ held atomic.Bool }
 
 func (p *announcementMusic) Stand(on bool)        { p.held.Store(on) }
-func (p *announcementMusic) Duck(on bool)         { p.ducked.Store(on) }
-func (*announcementMusic) Requeue()               {}
 func (*announcementMusic) MixAnnouncements() bool { return true }
 
 func announcementWAV() []byte {
@@ -91,7 +91,7 @@ func TestMediaAnnouncementUsesDuckingForSuccessFetchErrorAndCancellation(t *test
 			case <-time.After(3 * time.Second):
 				t.Fatal("announcement was not fetched")
 			}
-			if music.held.Load() || !music.ducked.Load() {
+			if music.held.Load() || !spk.ducked.Load() {
 				t.Fatal("media announcement did not keep music playing ducked")
 			}
 			if outcome == "cancel" {
@@ -105,7 +105,7 @@ func TestMediaAnnouncementUsesDuckingForSuccessFetchErrorAndCancellation(t *test
 				}
 				time.Sleep(time.Millisecond)
 			}
-			if music.held.Load() || music.ducked.Load() {
+			if music.held.Load() || spk.ducked.Load() {
 				t.Fatal("announcement left music held or ducked")
 			}
 			if got := spk.samples.Load(); (got > 0) != (outcome == "complete") {

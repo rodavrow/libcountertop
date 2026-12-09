@@ -12,6 +12,7 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/display/ui"
 	"github.com/ygelfand/libcountertop/pkg/display/widgets"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
+	"github.com/ygelfand/libcountertop/pkg/tessera/firmwareview"
 )
 
 func (a *App) root(w *gogui.Window) gogui.View {
@@ -172,7 +173,8 @@ func (a *App) dashboard(w *gogui.Window) gogui.View {
 		whole := ui.Rect{W: vw, H: vh}
 		layers = []gogui.View{widgets.Placed(whole, a.o.Firmware.Draw(whole))}
 	case a.o.Home != nil && a.o.Home.Tessera():
-		layers = a.tesseraDash(w, vw, vh, 0, margin)
+		whole := ui.Rect{W: vw, H: vh}
+		layers = []gogui.View{widgets.Placed(whole, firmwareview.Starting(whole))}
 	default:
 		tabs := a.o.Tabs.List()
 		strip := ui.Rect{X: margin, Y: margin, W: vw - 2*margin, H: int(reach() * 2)}
@@ -205,17 +207,6 @@ func (a *App) dashboard(w *gogui.Window) gogui.View {
 			Content: []gogui.View{dash},
 		},
 	)
-}
-
-func (a *App) tesseraDash(w *gogui.Window, vw, vh, top, margin int) []gogui.View {
-	if a.o.Tessera == nil {
-		return nil
-	}
-	inset := ui.Rect{X: margin, Y: top + margin, W: vw - 2*margin, H: vh - top - 2*margin}
-	if n := a.o.Tessera.Notice(inset); n != nil {
-		return []gogui.View{widgets.Placed(inset, n)}
-	}
-	return a.o.Tessera.Draw(w, ui.Rect{Y: top, W: vw, H: vh - top})
 }
 
 func (a *App) ringsClock(w *gogui.Window, at ui.Rect) gogui.View {

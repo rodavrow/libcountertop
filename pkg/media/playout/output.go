@@ -14,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ygelfand/libcountertop/pkg/audio/ducking"
 	"github.com/ygelfand/libcountertop/pkg/fetch"
 	"github.com/ygelfand/libcountertop/pkg/media/nowplaying"
 	"github.com/ygelfand/libcountertop/pkg/media/pcm"
@@ -79,7 +78,7 @@ type playing struct {
 	kept    []int16
 	paused  bool
 	waiting bool
-	fed     int64
+	base    uint64
 
 	art     picture
 	artURL  string
@@ -100,9 +99,6 @@ func New(options Options) *Output {
 	}
 	if options.Channels == 0 {
 		options.Channels = 2
-	}
-	if options.DuckDB == nil {
-		options.DuckDB = func() float64 { return ducking.DefaultDB }
 	}
 	o := &Output{options: options, q: options.Queue}
 	o.standby = &standby{o: o}
@@ -140,6 +136,7 @@ func (o *Output) Play(src playback.Source) {
 	}
 
 	o.q.Drain()
+	p.base = o.q.Pulled()
 	o.options.Media().Began(p.card)
 	if replaced {
 		o.options.Media().Present(p.card)
@@ -379,6 +376,17 @@ func (o *Output) Changed(src playback.Source) {
 
 	shown := src.Showing()
 
+	if a, ok := src.(playback.Artwork); ok {
+		if raw := a.Artwork(); len(raw) > 0 {
+			pic := pictureOf(raw)
+			o.mu.Lock()
+			if o.cur == p && pic.id != p.art.id && pic.decodes() {
+				p.art = pic
+			}
+			o.mu.Unlock()
+		}
+	}
+
 	o.mu.Lock()
 	fetchArt := shown.Art != "" && shown.Art != p.artURL
 	if fetchArt {
@@ -420,6 +428,7 @@ func (o *Output) Pause(src playback.Source) {
 	o.mu.Unlock()
 	o.aside()
 	o.feed.Unlock()
+	o.options.Paused(o, true)
 	o.options.Media().Changed()
 }
 
@@ -439,6 +448,7 @@ func (o *Output) Resume(src playback.Source) {
 		o.resume()
 	}
 	o.feed.Unlock()
+	o.options.Paused(o, false)
 	if down {
 		o.options.Took(o)
 	}
@@ -482,9 +492,12 @@ func (o *Output) Position(src playback.Source) (time.Duration, bool) {
 		}
 		return src.Start(), false
 	}
-	fed, kept, paused := p.fed, int64(len(p.kept)/o.options.Channels), p.paused
+	base, paused := p.base, p.paused
 	o.mu.Unlock()
-	heard := max(fed-kept-int64(o.q.Queued()), 0)
+	heard := uint64(0)
+	if now := o.q.Heard(); now > base {
+		heard = now - base
+	}
 	at := src.Start() + time.Duration(heard)*time.Second/time.Duration(o.options.Rate)
 	o.mu.Lock()
 	o.lastSrc, o.lastAt = src, at
@@ -534,7 +547,6 @@ func (o *Output) pump(ctx context.Context, p *playing) {
 			copy(out, buf[:n])
 			o.feed.Lock()
 			o.mu.Lock()
-			p.fed += int64(n / o.options.Channels)
 			held := o.cur != p || o.down || p.paused || p.waiting
 			if held {
 				p.kept = append(p.kept, out...)
@@ -622,16 +634,6 @@ func (o *Output) Stand(down bool) {
 		o.resume()
 	}
 }
-
-func (o *Output) Duck(on bool) {
-	gain := float32(1)
-	if on {
-		gain = ducking.Gain(o.options.DuckDB())
-	}
-	o.q.Duck(gain)
-}
-
-func (o *Output) Requeue() {}
 
 var (
 	logoMu sync.Mutex
@@ -945,10 +947,10 @@ type Queue interface {
 	Play([]int16)
 	Take() []int16
 	Queued() int
+	Pulled() uint64
+	Heard() uint64
 	Drain()
-	Adjust(func([]int16))
 	Speed(times int)
-	Duck(gain float32)
 }
 type Media interface {
 	Began(nowplaying.Source)
@@ -961,9 +963,9 @@ type Media interface {
 type Options struct {
 	Queue          Queue
 	Rate, Channels int
-	DuckDB         func() float64
 	Media          func() Media
 	Took, Gave     func(pcm.Producer)
+	Paused         func(p pcm.Producer, on bool)
 	Screen         Screen
 }
 

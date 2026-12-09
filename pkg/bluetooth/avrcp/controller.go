@@ -11,9 +11,12 @@ type Controller struct {
 
 	Volume func(percent int)
 
+	Listed func()
+
 	state State
 
 	pending map[byte]byte
+	sent    map[byte]time.Time
 
 	registered map[byte]bool
 
@@ -57,10 +60,29 @@ func New() *Controller {
 
 func (c *Controller) State() State { return c.state }
 
+const answerWithin = 2 * time.Second
+
+func (c *Controller) busy(label byte, now time.Time) bool {
+	if _, waiting := c.pending[label]; !waiting {
+		return false
+	}
+	if _, notify := c.registering[label]; notify {
+		return true
+	}
+	if now.Sub(c.sent[label]) < answerWithin {
+		return true
+	}
+	delete(c.pending, label)
+	delete(c.sent, label)
+	delete(c.arting, label)
+	return false
+}
+
 func (c *Controller) nextLabel() (byte, error) {
+	now := time.Now()
 	for range 16 {
 		c.label = (c.label + 1) & 0x0f
-		if _, busy := c.pending[c.label]; !busy {
+		if !c.busy(c.label, now) {
 			return c.label, nil
 		}
 	}
@@ -83,6 +105,10 @@ func (c *Controller) command(frame AVC, expecting byte) (Transport, error) {
 	}
 
 	c.pending[label] = expecting
+	if c.sent == nil {
+		c.sent = map[byte]time.Time{}
+	}
+	c.sent[label] = time.Now()
 	return Transport{Label: label, Type: MessageCommand, Payload: frame.Marshal()}, nil
 }
 
@@ -150,6 +176,14 @@ func (c *Controller) Refresh() ([]Transport, error) {
 	}
 
 	return []Transport{attributes, cover, status}, nil
+}
+
+func (c *Controller) PlayItem(uid uint64, counter uint16) ([]Transport, error) {
+	t, err := c.command(PlayItem(ScopeNowPlaying, uid, counter).Frame(Control), PDUPlayItem)
+	if err != nil {
+		return nil, err
+	}
+	return []Transport{t}, nil
 }
 
 func (c *Controller) Attributes(ids ...uint32) ([]Transport, error) {
@@ -392,6 +426,7 @@ func (c *Controller) cover() (Transport, error) {
 		return t, err
 	}
 
+	c.age++
 	c.arting[t.Label] = c.age
 	return t, nil
 }
@@ -421,10 +456,6 @@ func (c *Controller) attributes(label byte, p PDU) error {
 
 	if track == c.state.Track {
 		return nil
-	}
-
-	if track.Title != c.state.Track.Title || track.Artist != c.state.Track.Artist {
-		c.age++
 	}
 
 	c.state.Track = track
@@ -499,6 +530,9 @@ func (c *Controller) notified(label byte, p PDU, interim bool) ([]Transport, err
 		}
 		out = append(out, more...)
 	}
+	if n.Event == EventNowPlaying && !interim && c.Listed != nil {
+		c.Listed()
+	}
 	return out, nil
 }
 
@@ -537,6 +571,8 @@ func (c *Controller) SetVolume(percent int) (Transport, error) {
 
 func (c *Controller) Forget() {
 	clear(c.pending)
+	clear(c.sent)
+	clear(c.arting)
 	clear(c.registering)
 	clear(c.registered)
 	clear(c.supported)

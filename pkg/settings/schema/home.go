@@ -15,8 +15,6 @@ type Home struct {
 	Group   map[string]int      `json:"group"`
 	Tessera TesseraGrid         `json:"tessera"`
 	Return  bool                `json:"tessera_return"`
-	Wide    bool                `json:"tessera_landscape"`
-	Tall    bool                `json:"tessera_portrait"`
 	Themed  bool                `json:"tessera_themed"`
 	Turn    TesseraTurn         `json:"tessera_turn"`
 	Bottom  TesseraBottom       `json:"tessera_bottom"`
@@ -63,7 +61,6 @@ type HomeMode string
 
 const (
 	HomeNative   HomeMode = "native"
-	HomeTessera  HomeMode = "tessera"
 	HomeFirmware HomeMode = "firmware"
 	HomeLovelace HomeMode = "lovelace"
 	HomeRings    HomeMode = "rings"
@@ -73,8 +70,6 @@ func (m HomeMode) Label() string {
 	switch m {
 	case HomeNative:
 		return say.T("mode.native")
-	case HomeTessera:
-		return say.T("mode.tessera_native")
 	case HomeFirmware:
 		return say.T("mode.firmware")
 	case HomeLovelace:
@@ -85,16 +80,9 @@ func (m HomeMode) Label() string {
 	return string(m)
 }
 
-func (m HomeMode) Tessera() bool { return m == HomeTessera || m == HomeFirmware }
+func (m HomeMode) Tessera() bool { return m == HomeFirmware }
 
 func HomeModes() []HomeMode { return []HomeMode{HomeNative, HomeRings, HomeFirmware, HomeLovelace} }
-
-func MigrateHome(_ []byte, home *Home) error {
-	if home.Mode == HomeTessera {
-		home.Mode = HomeFirmware
-	}
-	return nil
-}
 
 type SaverMode string
 
@@ -150,8 +138,6 @@ func DefaultHome() Home {
 	return Home{
 		Enabled: true,
 		Mode:    HomeNative,
-		Wide:    true,
-		Tall:    true,
 		Themed:  true,
 		Turn:    TurnSlide,
 		Bottom:  BottomDock,

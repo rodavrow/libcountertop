@@ -13,7 +13,16 @@ import {
   ActionIcon,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { IconAlarm, IconCode, IconLayoutDashboard, IconLogout, IconPhone, IconSpeakerphone, IconVoice } from "@tabler/icons-react";
+import {
+  IconAlarm,
+  IconBluetooth,
+  IconCode,
+  IconLayoutDashboard,
+  IconLogout,
+  IconPhone,
+  IconSpeakerphone,
+  IconVoice,
+} from "@tabler/icons-react";
 import { Alarms } from "./Alarms";
 import { Broadcast } from "./Broadcast";
 import { Call } from "./Call";
@@ -28,6 +37,7 @@ import { Search, SearchButton } from "./Search";
 import { sections, type Section } from "./sections";
 import { Settings } from "./Settings";
 import { SettingsLink } from "./SettingsLink";
+import { Speakers } from "./Speakers";
 import { Theme } from "./Theme";
 import { Voices } from "./Voices";
 import { Wifi } from "./Wifi";
@@ -38,10 +48,12 @@ const alarms = "alarms";
 const calls = "call";
 const broadcast = "broadcast";
 const voices = "voices";
+const speakers = "speakers";
 const developer = "developer";
 
 export const appPages = [
   { slug: alarms, label: "Alarms", icon: IconAlarm },
+  { slug: speakers, label: "Bluetooth speakers", icon: IconBluetooth },
   { slug: calls, label: "Call", icon: IconPhone },
   { slug: broadcast, label: "Broadcast", icon: IconSpeakerphone },
   { slug: voices, label: "Voice match", icon: IconVoice },
@@ -156,7 +168,7 @@ export function Shell({ device, onOut }: { device: Device; onOut: () => void }) 
 
   const all = useMemo(() => sections(domains), [domains]);
   const current = all.find((s) => s.slug === open);
-  const apps = appPages.filter((a) => device.pages?.includes(a.slug));
+  const apps = appPages.filter((a) => device.pages?.includes(a.slug) || (a.slug === speakers && device.speakers));
   const app = apps.find((a) => a.slug === open)?.slug;
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -279,6 +291,8 @@ export function Shell({ device, onOut }: { device: Device; onOut: () => void }) 
           />
         ) : app === alarms ? (
           <Alarms onSignedOut={signedOut} />
+        ) : app === speakers ? (
+          <Speakers onSignedOut={signedOut} />
         ) : app === calls ? (
           <Call device={device} onSignedOut={signedOut} />
         ) : app === broadcast ? (

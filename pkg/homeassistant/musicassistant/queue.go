@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -66,7 +67,7 @@ func (q *Queue) Ahead(now nowplaying.Now) []nowplaying.Track {
 	t := time.Now()
 	q.mu.Lock()
 	if k != q.key {
-		q.key, q.tracks, q.asked, q.fails, q.until = k, nil, time.Time{}, 0, time.Time{}
+		q.key, q.asked, q.fails, q.until = k, time.Time{}, 0, time.Time{}
 	}
 	due := !q.asking && t.After(q.until) && t.Sub(q.asked) >= stale
 	if due {
@@ -115,9 +116,12 @@ func (q *Queue) fetch(k key) {
 		q.mu.Unlock()
 		return
 	}
+	same := slices.Equal(q.tracks, tracks)
 	q.fails, q.until, q.tracks = 0, time.Time{}, tracks
 	q.mu.Unlock()
-	q.changed()
+	if !same {
+		q.changed()
+	}
 	q.picture(tracks)
 }
 
@@ -153,6 +157,7 @@ func (q *Queue) picture(tracks []homeassistant.QueuedTrack) {
 		raw, err := q.download(ctx, it.Image)
 		if err != nil {
 			slog.Debug("music assistant queue art", "url", it.Image, "err", err)
+			continue
 		}
 		q.mu.Lock()
 		if len(q.art) >= keepArt {

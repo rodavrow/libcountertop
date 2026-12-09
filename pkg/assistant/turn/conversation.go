@@ -652,10 +652,17 @@ func (c *Conversation) accept() {
 	if c.options.Words.Tones(c.slot) {
 		c.quietUntil.Store(
 			time.Now().
-				Add(c.options.Words.ChimeLength(c.slot) + c.options.HardwareTail).
+				Add(c.options.Words.ChimeLength(c.slot) + c.latency()).
 				UnixNano(),
 		)
 	}
+}
+
+func (c *Conversation) latency() time.Duration {
+	if c.options.Latency == nil {
+		return 0
+	}
+	return c.options.Latency()
 }
 
 func (c *Conversation) reached() bool { return c.gate == nil || c.gate.opened() }

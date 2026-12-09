@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/ygelfand/libcountertop/pkg/audio/tone"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
@@ -20,6 +21,7 @@ type callSound struct {
 func (*callSound) Frames() (<-chan []int16, func())          { return nil, func() {} }
 func (s *callSound) Play(pcm []int16)                        { s.played = slices.Clone(pcm) }
 func (s *callSound) Queued() int                             { return s.queued }
+func (*callSound) Lead() time.Duration                       { return 0 }
 func (*callSound) Claim(string, func(context.Context) error) {}
 func (s *callSound) Duck() func() {
 	s.ducked = append(s.ducked, true)

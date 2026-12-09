@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	esphome "github.com/ygelfand/go-esphome-device"
 
-	"github.com/ygelfand/libcountertop/pkg/audio/analysis"
+	"github.com/ygelfand/libcountertop/pkg/audio/mix"
 	speaker "github.com/ygelfand/libcountertop/pkg/audio/resample"
 	"github.com/ygelfand/libcountertop/pkg/audio/volume"
 	bt "github.com/ygelfand/libcountertop/pkg/bluetooth"
@@ -32,6 +33,7 @@ import (
 type Sink struct {
 	options Dependencies
 	art     session
+	artwork artwork
 	dumping *capture.Dump
 	mu      sync.Mutex
 
@@ -40,6 +42,12 @@ type Sink struct {
 
 	sink  *bt.Sink
 	pairs *pair.Manager
+
+	speakers speakers
+	parked   map[string]bool
+	scanned  map[string]string
+	tapped   map[string]time.Time
+	watch    atomic.Pointer[func()]
 
 	filter sbc.Filter
 
@@ -59,6 +67,7 @@ type Sink struct {
 	label string
 
 	queue   []avrcp.Item
+	listing uint16
 	handles map[uint64]string
 
 	asks    []uint64
@@ -72,15 +81,15 @@ type Sink struct {
 	asked int
 	got   int
 
-	asking time.Time
-
 	answering bool
 	held      [][]byte
 
 	down bool
-	gain float32
 
 	streaming bool
+
+	reported   time.Duration
+	reportedAt time.Time
 
 	frames  int
 	bad     int
@@ -91,13 +100,23 @@ type Sink struct {
 
 func New(options Dependencies) *Sink {
 	s := &Sink{options: options, dumping: capture.New(options.CaptureDirectory),
-		wake: make(chan struct{}, 1),
+		wake:     make(chan struct{}, 1),
+		speakers: loadSpeakers(options.Speakers),
+		parked:   map[string]bool{},
+		scanned:  map[string]string{},
+		tapped:   map[string]time.Time{},
+	}
+	s.artwork.made = func() {
+		if links := s.connections(); links != nil {
+			links.poke()
+		}
 	}
 	s.knobs = &setting.Controls[schema.Bluetooth]{
 		Table: NewTable(),
 		Read:  options.Settings.Read,
 		Save:  s.store,
 	}
+	options.Engine.SetLocal(options.Settings.Read().AlsoHere)
 	return s
 }
 
@@ -115,6 +134,22 @@ func NewTable() *setting.Table[schema.Bluetooth] {
 					Icon:  "mdi:speaker-bluetooth",
 				},
 				func(c *schema.Bluetooth) *bool { return &c.Speaker },
+			),
+			setting.Flag(
+				setting.Setting[schema.Bluetooth]{
+					Name:  "also_here",
+					Group: Group,
+					Icon:  "mdi:speaker-multiple",
+				},
+				func(c *schema.Bluetooth) *bool { return &c.AlsoHere },
+			),
+			setting.Flag(
+				setting.Setting[schema.Bluetooth]{
+					Name:  "media_only",
+					Group: Group,
+					Icon:  "mdi:music-box-multiple",
+				},
+				func(c *schema.Bluetooth) *bool { return &c.MediaOnly },
 			),
 		},
 		setting.Messages{Text: say.T, Missing: say.Missing},
@@ -140,10 +175,13 @@ func (s *Sink) store(row setting.Setting[schema.Bluetooth], v string) error {
 	if err := setting.Store(s.options.Settings, row, v); err != nil {
 		return err
 	}
-	select {
-	case s.wake <- struct{}{}:
-	default:
+	switch row.Name {
+	case "speaker":
+		s.restart()
+	case "also_here":
+		s.options.Engine.SetLocal(s.options.Settings.Read().AlsoHere)
 	}
+	s.notify()
 	return nil
 }
 
@@ -190,7 +228,8 @@ func (s *Sink) attempt(parent context.Context) error {
 	s.stop = stop
 	s.mu.Unlock()
 
-	if !s.Enabled() {
+	speaker := s.Enabled()
+	if !speaker && len(s.wanted()) == 0 {
 		return nil
 	}
 
@@ -201,20 +240,31 @@ func (s *Sink) attempt(parent context.Context) error {
 
 	name := s.options.Name()
 	links := &connections{
-		host: s, name: name, peers: make(map[uint16]*connectedPeer), volume: make(chan struct{}, 1),
+		host: s, name: name, peers: make(map[uint16]*connectedPeer),
+		outputs: make(map[uint16]*output), volume: make(chan struct{}, 1),
 	}
 	go links.watchVolume(ctx)
+	go links.redialing(ctx)
 	s.mu.Lock()
 	s.openPairings()
+	s.pairs.Accept = func(a pair.Addr) bool { return s.Enabled() || s.remembers(a.String()) }
 	s.links = links
 	s.mu.Unlock()
 	defer func() {
-		links.close()
+		for _, h := range links.close() {
+			if err := radio.Issue(pair.Disconnect(h)); err != nil {
+				slog.Warn("bluetooth disconnecting", "handle", h, "err", err)
+			}
+		}
 		s.mu.Lock()
 		s.links = nil
 		s.mu.Unlock()
 	}()
 
+	if !speaker {
+		slog.Info("bluetooth out only", "name", name)
+		return radio.Classic(ctx, name, links)
+	}
 	slog.Info("bluetooth speaker", "name", name, "class", "loudspeaker")
 	return radio.Speaker(ctx, name, links)
 }
@@ -228,10 +278,7 @@ func (s *Sink) Sending(send func(handle uint16, pdu []byte) error) {
 // AVRCP absolute volume: the phone is the controller and this device the target.
 func (s *Sink) volumed(level int) {
 	if links := s.connections(); links != nil {
-		select {
-		case links.volume <- struct{}{}:
-		default:
-		}
+		links.poke()
 		return
 	}
 	s.tell(fmt.Sprintf("volume %d", level), func(sink *bt.Sink) ([]l2cap.Frame, error) {
@@ -304,6 +351,8 @@ func (s *Sink) startPeer(name string) {
 		s.options.Media.Changed()
 	}
 
+	s.sink.Remote().Listed = s.list
+
 	s.sink.Controls = func() { s.ask(); s.open(); s.look() }
 
 	s.sink.Opened = func(psm uint16) {
@@ -370,7 +419,7 @@ func (s *Sink) startPeer(name string) {
 		if remote := s.remote(); remote != nil {
 			remote.Cleared()
 		}
-		s.holds(nil)
+		s.holds(nil, 0)
 		s.ask()
 
 		if s.owner != nil {
@@ -378,6 +427,7 @@ func (s *Sink) startPeer(name string) {
 		} else {
 			s.beginPlayback()
 		}
+		s.reportDelay(true)
 	}
 
 	s.sink.Stopped = func(*avdtp.Endpoint) {
@@ -448,9 +498,6 @@ func (s *Sink) play(frame []byte) {
 		out = s.resample.Run(out)
 	}
 	s.dumping.Write(decoded, out)
-	if s.gain != 0 {
-		analysis.Scale(out, s.gain)
-	}
 
 	s.samples += len(out) / 2
 	s.tally()
@@ -459,6 +506,24 @@ func (s *Sink) play(frame []byte) {
 
 	if s.resample != nil {
 		s.resample.Skew(s.drift.Observe(s.options.Queue.Queued(), time.Now()))
+	}
+}
+
+const reportEvery = time.Second
+
+func (s *Sink) reportDelay(now bool) {
+	delay := s.options.Queue.Lead().Truncate(mix.DelayStep)
+
+	s.mu.Lock()
+	moved := delay-s.reported >= mix.DelayStep || s.reported-delay >= mix.DelayStep
+	due := now || moved && time.Since(s.reportedAt) >= reportEvery
+	if due {
+		s.reported, s.reportedAt = delay, time.Now()
+	}
+	s.mu.Unlock()
+
+	if due {
+		s.tell("delay", func(sink *bt.Sink) ([]l2cap.Frame, error) { return sink.Report(delay) })
 	}
 }
 
@@ -659,7 +724,7 @@ type Queue interface {
 	Play([]int16)
 	Drain()
 	Queued() int
-	Adjust(func([]int16))
+	Lead() time.Duration
 }
 type Media interface {
 	Began(nowplaying.Source)
@@ -667,10 +732,27 @@ type Media interface {
 	Release(nowplaying.Source)
 	Changed()
 }
+type Engine interface {
+	Add(mix.Output)
+	Remove(mix.Output)
+	SetLocal(on bool)
+	Active() bool
+}
+type Player interface {
+	Now() nowplaying.Now
+	Pause()
+	Unpause()
+	Stop()
+	Next()
+	Previous()
+}
 type Dependencies struct {
 	Queue                   Queue
+	Engine                  Engine
+	Player                  Player
 	Radio                   func() *hci.Radio
 	Bonds, CaptureDirectory string
+	Speakers                string
 	Name                    func() string
 	Settings                storage.Section[schema.Bluetooth]
 	Volume                  volume.Channel
@@ -679,7 +761,6 @@ type Dependencies struct {
 		Took(pcm.Producer)
 		Gave(pcm.Producer)
 	}
-	Ducking storage.Section[schema.Media]
 }
 
 func (s *Sink) Dump(within time.Duration) (string, error) { return s.dumping.Start(within) }

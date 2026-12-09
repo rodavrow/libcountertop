@@ -24,10 +24,11 @@ func newOutput() *Output {
 	testPlayer = p
 	return New(
 		Options{
-			Queue: &fakeQueue{},
-			Media: func() Media { return p },
-			Took:  func(pcm.Producer) {},
-			Gave:  func(pcm.Producer) {},
+			Queue:  &fakeQueue{},
+			Media:  func() Media { return p },
+			Took:   func(pcm.Producer) {},
+			Gave:   func(pcm.Producer) {},
+			Paused: func(pcm.Producer, bool) {},
 		},
 	)
 }

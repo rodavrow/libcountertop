@@ -1,7 +1,11 @@
 package a2dp
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -11,7 +15,6 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/bluetooth/l2cap"
 	"github.com/ygelfand/libcountertop/pkg/bluetooth/obex"
 	"github.com/ygelfand/libcountertop/pkg/bluetooth/sdp"
-	"github.com/ygelfand/libcountertop/pkg/display/ui"
 )
 
 type session struct {
@@ -281,16 +284,18 @@ func (s *Sink) imaged(packet []byte) {
 		return
 	}
 
-	img, err := ui.Decode(whole)
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(whole))
+	if err == nil && (cfg.Width <= 0 || cfg.Height <= 0) {
+		err = fmt.Errorf("an image of %dx%d", cfg.Width, cfg.Height)
+	}
 	if err != nil {
 		slog.Warn("bluetooth image", "handle", handle, "bytes", len(whole), "err", err)
 		s.fetched(handle, nil)
 		return
 	}
 
-	w, h := img.Size()
 	slog.Debug("bluetooth image", "handle", handle, "bytes", len(whole),
-		"size", fmt.Sprintf("%dx%d", w, h))
+		"size", fmt.Sprintf("%dx%d", cfg.Width, cfg.Height))
 
 	s.fetched(handle, whole)
 }

@@ -69,6 +69,7 @@ type Screen struct {
 }
 
 func (v *Screen) Covers() bool               { return true }
+func (v *Screen) Wakes() bool                { return true }
 func (v *Screen) Docks() bool                { return true }
 func (v *Screen) Shows(s config.Stream) bool { return s == config.StreamMedia }
 func (v *Screen) Timeout() time.Duration     { return shell.SettingsTimeout }
@@ -187,10 +188,14 @@ func (c *Card) start(src Source) {
 		return
 	}
 	player := c.options.Media.Read().Player
-	slog.Info("the player opened", "by", fmt.Sprintf("%T", src), "as", player)
-	if player != config.PlayerNone {
-		c.hold()
+	if player == config.PlayerNone {
+		return
 	}
+	if !c.hold() {
+		slog.Info("the player was refused", "by", fmt.Sprintf("%T", src), "as", player)
+		return
+	}
+	slog.Info("the player opened", "by", fmt.Sprintf("%T", src), "as", player)
 }
 
 func (c *Card) open() {
@@ -226,22 +231,26 @@ func (c *Card) Left() {
 	}
 }
 
-func (c *Card) hold() {
+func (c *Card) hold() bool {
 	if p, ok := c.options.Shell.Top().(Presenter); ok && p.Presents() {
-		return
+		return true
 	}
-	c.raise()
+	return c.raise()
 }
 
-func (c *Card) raise() {
+func (c *Card) raise() bool {
 	c.mu.Lock()
 	held := c.held
 	c.mu.Unlock()
 	if held.Held() {
-		return
+		return true
 	}
 	hold := c.options.Shell.Hold(c.page)
+	if hold == nil {
+		return false
+	}
 	c.mu.Lock()
 	c.held = hold
 	c.mu.Unlock()
+	return true
 }

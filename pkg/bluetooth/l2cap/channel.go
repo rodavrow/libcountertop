@@ -2,6 +2,15 @@ package l2cap
 
 import "fmt"
 
+type Refused struct {
+	PSM    uint16
+	Result uint16
+}
+
+func (r Refused) Error() string {
+	return fmt.Sprintf("l2cap: %#04x refused a channel: %#04x", r.PSM, r.Result)
+}
+
 type State int
 
 const (
@@ -72,8 +81,8 @@ func NewManager(mtu uint16) *Manager {
 
 func (m *Manager) Connect(psm uint16) (Command, error) {
 	for _, c := range m.channels {
-		if c.PSM == psm && c.State != Closed && c.State != Closing {
-			return Command{}, fmt.Errorf("l2cap: channel %#x to %#04x is already %s",
+		if c.PSM == psm && (c.State == Connecting || c.State == Configuring) {
+			return Command{}, fmt.Errorf("l2cap: channel %#x to %#04x is still %s",
 				c.Local, psm, c.State)
 		}
 	}
@@ -258,7 +267,7 @@ func (m *Manager) connected(c Command) ([]Command, error) {
 
 	if res.Result != ConnectSuccess {
 		delete(m.channels, local)
-		return nil, fmt.Errorf("l2cap: %#04x refused a channel: %#04x", ch.PSM, res.Result)
+		return nil, Refused{PSM: ch.PSM, Result: res.Result}
 	}
 
 	if res.SourceCID != local {

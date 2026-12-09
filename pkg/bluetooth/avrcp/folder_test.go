@@ -2,6 +2,8 @@ package avrcp
 
 import (
 	"encoding/binary"
+	"errors"
+	"slices"
 	"testing"
 )
 
@@ -87,6 +89,21 @@ func TestAnUnreadableKindDoesNotEndTheList(t *testing.T) {
 func TestARefusedListingIsAnError(t *testing.T) {
 	if _, err := ParseFolderItems([]byte{BrowseNoPlayers, 0, 0, 0, 0}); err == nil {
 		t.Error("a refused listing came back as an empty one")
+	}
+}
+
+func TestARefusalCarryingOnlyItsStatusIsARefusal(t *testing.T) {
+	if _, err := ParseFolderItems([]byte{BrowseOutOfRange}); !errors.Is(err, ErrRefused) {
+		t.Errorf("a status-only out-of-range answer read as %v", err)
+	}
+}
+
+func TestAListingAskedForEveryAttributeCarriesTheCover(t *testing.T) {
+	if got := asks([]byte{0}); !slices.Contains(got, AttrCoverArt) {
+		t.Errorf("count 0 asked for %v", got)
+	}
+	if got := asks([]byte{0xff}); len(got) != 0 {
+		t.Errorf("count 0xff asked for %v", got)
 	}
 }
 

@@ -51,12 +51,6 @@ func (q *Queue) Next(n int) []int16 {
 	return chunk
 }
 
-func (q *Queue) Adjust(rewrite func([]int16)) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	rewrite(q.pending)
-}
-
 func (q *Queue) Clear() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
