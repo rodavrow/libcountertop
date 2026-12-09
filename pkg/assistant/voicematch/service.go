@@ -80,6 +80,8 @@ type Step struct {
 type Service struct {
 	o       Options
 	pool    *background.Pool
+	urgent  *background.Pool
+	print   func(on *background.Pool, clip []int16) ([]float32, error)
 	matcher *Matcher
 	speaker *esphome.TextSensor
 	score   *esphome.Sensor
@@ -113,9 +115,10 @@ func (s *Service) Last() []int16 {
 
 func NewService(o Options) *Service {
 	s := &Service{
-		o:     o,
-		pool:  background.New(helpers, nice),
-		asked: map[time.Time]Told{},
+		o:      o,
+		pool:   background.New(helpers, nice),
+		urgent: background.New(helpers, 0),
+		asked:  map[time.Time]Told{},
 		speaker: &esphome.TextSensor{
 			Base: esphome.Base{
 				ObjectID: "last_speaker",
@@ -133,7 +136,8 @@ func NewService(o Options) *Service {
 			Decimals:   2,
 		},
 	}
-	s.matcher = New(o.Speech, s, s.heard, s.missed)
+	s.print = s.embedOn
+	s.matcher = New(o.Speech, s.turn(), s.heard, s.missed)
 	if raw, err := os.ReadFile(o.Profiles); err == nil {
 		if err := json.Unmarshal(raw, &s.profiles); err != nil {
 			slog.Warn("voice profiles unreadable", "path", o.Profiles, "err", err)
@@ -286,12 +290,24 @@ func (s *Service) told(at time.Time) Told {
 	return told
 }
 
-func (s *Service) Embed(clip []int16) ([]float32, error) {
+// Embed makes a voiceprint at background priority, for work nobody is waiting on.
+func (s *Service) Embed(clip []int16) ([]float32, error) { return s.print(s.pool, clip) }
+
+// waited makes voiceprints at normal priority.
+type waited struct{ s *Service }
+
+func (w waited) Embed(clip []int16) ([]float32, error) { return w.s.print(w.s.urgent, clip) }
+
+// turn embeds the voice of a turn in progress. Its reply waits on who spoke, and a busy device
+// leaves background work so little time that the match would land after the reply.
+func (s *Service) turn() Embedder { return waited{s: s} }
+
+func (s *Service) embedOn(on *background.Pool, clip []int16) ([]float32, error) {
 	e, err := s.embedder(context.Background())
 	if err != nil {
 		return nil, err
 	}
-	print, err := e.Embed(clip)
+	print, err := e.EmbedOn(on, clip)
 	s.settle()
 	return print, err
 }
