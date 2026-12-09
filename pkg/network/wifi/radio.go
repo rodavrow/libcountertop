@@ -8,6 +8,7 @@ import (
 
 	"github.com/ygelfand/libcountertop/pkg/hook"
 	"github.com/ygelfand/libcountertop/pkg/network/wpa"
+	"github.com/ygelfand/libcountertop/pkg/runtime/safe"
 	"github.com/ygelfand/libcountertop/pkg/runtime/startup"
 )
 
@@ -136,6 +137,10 @@ func (r *Radio) Run(ctx context.Context) error {
 		r.mu.Unlock()
 		r.apply(false, "")
 	}()
+
+	watching, stop := context.WithCancel(ctx)
+	defer stop()
+	safe.Go("wifi watchdog", func() { r.watchdog().run(watching) })
 
 	return wpa.Monitor(ctx, eventSocket{ctl}, r.settle, func(e wpa.Event) {
 		switch {
