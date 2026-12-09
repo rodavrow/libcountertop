@@ -56,12 +56,11 @@ func (m *Matcher) match(at time.Time, mark int64) {
 		m.missed(at, err)
 		return
 	}
-	slog.Debug(
+	slog.Info(
 		"voice print",
-		"ms",
-		time.Since(start).Milliseconds(),
-		"speech_ms",
-		took.Milliseconds(),
+		"ms", time.Since(start).Milliseconds(),
+		"speech_ms", took.Milliseconds(),
+		"after_wake_ms", time.Since(at).Milliseconds(),
 	)
 	m.heard(at, clip, print)
 }

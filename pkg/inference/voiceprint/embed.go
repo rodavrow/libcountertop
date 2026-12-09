@@ -50,7 +50,10 @@ func New(model []byte, run Runner) (*Embedder, error) {
 
 func (e *Embedder) Size() int { return e.size }
 
-func (e *Embedder) Embed(clip []int16) ([]float32, error) {
+func (e *Embedder) Embed(clip []int16) ([]float32, error) { return e.EmbedOn(e.run, clip) }
+
+// EmbedOn embeds the clip on run's threads instead of the embedder's own.
+func (e *Embedder) EmbedOn(run Runner, clip []int16) ([]float32, error) {
 	if len(clip) != ClipSamples {
 		return nil, fmt.Errorf("voiceprint: clip has %d samples, want %d", len(clip), ClipSamples)
 	}
@@ -61,8 +64,9 @@ func (e *Embedder) Embed(clip []int16) ([]float32, error) {
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	e.model.SetSplitter(run)
 	var err error
-	e.run.Run(func() {
+	run.Run(func() {
 		copy(e.model.Input(0).F32, e.front.Features(samples))
 		err = e.model.Invoke()
 	})
