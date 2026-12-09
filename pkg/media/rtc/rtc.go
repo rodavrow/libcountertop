@@ -456,13 +456,11 @@ func hear(t *webrtc.TrackRemote, count *counters, play func([]int16), deaf func(
 }
 
 func hearOpus(t *webrtc.TrackRemote, count *counters, play func([]int16), deaf func() bool) {
-	dec, err := opus.NewDecoderWithOutput(PlayRate, PlayChannels)
+	ear, err := newOpusEar()
 	if err != nil {
 		slog.Error("call decoder", "err", err)
 		return
 	}
-	out := make([]int16, 5760*PlayChannels)
-	conceal := out[:PlayRate/50*PlayChannels]
 	var last uint16
 	started := false
 	for {
@@ -480,8 +478,8 @@ func hearOpus(t *webrtc.TrackRemote, count *counters, play func([]int16), deaf f
 			}
 			if gap := int(step) - 1; gap > 0 && gap <= maxConceal {
 				for range gap {
-					if dec.DecodePLC(conceal) == nil {
-						play(append([]int16(nil), conceal...))
+					if pcm := ear.conceal(); pcm != nil {
+						play(pcm)
 					}
 				}
 			}
@@ -491,13 +489,45 @@ func hearOpus(t *webrtc.TrackRemote, count *counters, play func([]int16), deaf f
 		if deaf() {
 			continue
 		}
-		n, err := dec.DecodeToInt16(p.Payload, out)
+		pcm, err := ear.hear(p.Payload)
 		if err != nil {
 			slog.Debug("call decode", "err", err)
 			continue
 		}
-		play(append([]int16(nil), out[:n*PlayChannels]...))
+		play(pcm)
 	}
+}
+
+// opusEar decodes a stream's Opus packets to PlayRate, PlayChannels PCM.
+type opusEar struct {
+	dec opus.Decoder
+	out []int16
+}
+
+func newOpusEar() (*opusEar, error) {
+	dec, err := opus.NewDecoderWithOutput(PlayRate, PlayChannels)
+	if err != nil {
+		return nil, err
+	}
+	return &opusEar{dec: dec, out: make([]int16, 5760*PlayChannels)}, nil
+}
+
+// hear decodes one packet.
+func (e *opusEar) hear(payload []byte) ([]int16, error) {
+	n, err := e.dec.DecodeToInt16(payload, e.out)
+	if err != nil {
+		return nil, err
+	}
+	return append([]int16(nil), e.out[:n*PlayChannels]...), nil
+}
+
+// conceal fills in for one lost packet, or returns nil when the decoder cannot.
+func (e *opusEar) conceal() []int16 {
+	pcm := e.out[:PlayRate/50*PlayChannels]
+	if e.dec.DecodePLC(pcm) != nil {
+		return nil
+	}
+	return append([]int16(nil), pcm...)
 }
 
 func hearG711(
