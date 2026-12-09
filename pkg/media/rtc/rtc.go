@@ -468,6 +468,10 @@ func hearOpus(t *webrtc.TrackRemote, count *counters, play func([]int16), deaf f
 		if err != nil {
 			return
 		}
+		off := deaf()
+		if off {
+			ear.skip()
+		}
 		if started {
 			step := p.SequenceNumber - last
 			if int16(step) <= 0 {
@@ -486,7 +490,7 @@ func hearOpus(t *webrtc.TrackRemote, count *counters, play func([]int16), deaf f
 		}
 		started, last = true, p.SequenceNumber
 		count.audioRecv.Add(1)
-		if deaf() {
+		if off {
 			continue
 		}
 		pcm, err := ear.hear(p.Payload)
@@ -502,6 +506,8 @@ func hearOpus(t *webrtc.TrackRemote, count *counters, play func([]int16), deaf f
 type opusEar struct {
 	dec opus.Decoder
 	out []int16
+	// skipped is that packets went by undecoded since the last one decoded.
+	skipped bool
 }
 
 func newOpusEar() (*opusEar, error) {
@@ -512,8 +518,16 @@ func newOpusEar() (*opusEar, error) {
 	return &opusEar{dec: dec, out: make([]int16, 5760*PlayChannels)}, nil
 }
 
-// hear decodes one packet.
+// hear decodes one packet. The decoder carries the sound of each packet into the next, so after
+// skipped packets it starts afresh: what it still holds is from before them, and would be heard
+// again in whatever comes now.
 func (e *opusEar) hear(payload []byte) ([]int16, error) {
+	if e.skipped {
+		e.skipped = false
+		if err := e.dec.Init(PlayRate, PlayChannels); err != nil {
+			return nil, err
+		}
+	}
 	n, err := e.dec.DecodeToInt16(payload, e.out)
 	if err != nil {
 		return nil, err
@@ -521,8 +535,15 @@ func (e *opusEar) hear(payload []byte) ([]int16, error) {
 	return append([]int16(nil), e.out[:n*PlayChannels]...), nil
 }
 
-// conceal fills in for one lost packet, or returns nil when the decoder cannot.
+// skip passes over one packet without decoding it.
+func (e *opusEar) skip() { e.skipped = true }
+
+// conceal fills in for one lost packet, or returns nil when the decoder cannot. After skipped
+// packets there is only old sound to fill in from, so nothing is.
 func (e *opusEar) conceal() []int16 {
+	if e.skipped {
+		return nil
+	}
 	pcm := e.out[:PlayRate/50*PlayChannels]
 	if e.dec.DecodePLC(pcm) != nil {
 		return nil
