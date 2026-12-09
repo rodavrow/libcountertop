@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"sync"
 
 	"github.com/ygelfand/libcountertop/pkg/runtime/oom"
@@ -30,6 +31,10 @@ type Process struct {
 	cmd    *exec.Cmd
 	logged sync.WaitGroup
 
+	// gone is closed once the helper has exited, which lets go of the thread that started it.
+	gone   chan struct{}
+	waited sync.Once
+
 	mu     sync.Mutex
 	exited bool
 }
@@ -49,10 +54,10 @@ func Start(c Command) (*Process, error) {
 	}
 	cmd.ExtraFiles = c.Files
 	cmd.SysProcAttr = attr
-	p := &Process{cmd: cmd}
+	p := &Process{cmd: cmd, gone: make(chan struct{})}
 	if c.Log == "" {
 		cmd.Stderr = os.Stderr
-		if err := cmd.Start(); err != nil {
+		if err := p.begin(); err != nil {
 			return nil, fmt.Errorf("start %s: %w", c.Path, err)
 		}
 		p.score(c.OOMScore)
@@ -63,7 +68,7 @@ func Start(c Command) (*Process, error) {
 		return nil, fmt.Errorf("start %s: %w", c.Path, err)
 	}
 	cmd.Stdout, cmd.Stderr = w, w
-	err = cmd.Start()
+	err = p.begin()
 	w.Close()
 	if err != nil {
 		r.Close()
@@ -72,6 +77,24 @@ func Start(c Command) (*Process, error) {
 	p.score(c.OOMScore)
 	p.logged.Go(func() { logLines(c.Log, r) })
 	return p, nil
+}
+
+// begin starts the helper from a thread of its own that stays until the helper has exited. The
+// kernel ends a helper when the thread that started it exits, and Go ends a thread whose goroutine
+// returns locked to it, so a helper started from a borrowed thread dies with that thread. The
+// thread is let go by Wait.
+func (p *Process) begin() error {
+	started := make(chan error)
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		err := p.cmd.Start()
+		started <- err
+		if err == nil {
+			<-p.gone
+		}
+	}()
+	return <-started
 }
 
 func (p *Process) score(n int) {
@@ -101,6 +124,7 @@ func (p *Process) Stop() {
 
 func (p *Process) Wait() error {
 	err := p.cmd.Wait()
+	p.waited.Do(func() { close(p.gone) })
 	p.mu.Lock()
 	p.exited = true
 	killGroup(p.cmd.Process)
