@@ -239,7 +239,7 @@ func (c *Conversation) unsaid() {
 	if c.waiting == nil {
 		return
 	}
-	slog.Info("announcement dropped before it played", "text", c.waiting.Text)
+	slog.Debug("announcement dropped before it played", "text", c.waiting.Text)
 	c.waiting = nil
 	c.spawn("announcement report", func() { c.report(false) })
 }
