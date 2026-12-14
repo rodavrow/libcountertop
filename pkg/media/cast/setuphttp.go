@@ -12,6 +12,7 @@ const IconPath = "/setup/icon.png"
 
 func SetupHandler(
 	eureka func() Eureka,
+	sign func(*Eureka) error,
 	icon func() []byte,
 	seen func(r *http.Request, status int),
 ) http.Handler {
@@ -40,6 +41,6 @@ func SetupHandler(
 		}
 		status = http.StatusOK
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(eureka().Select(names))
+		_ = json.NewEncoder(w).Encode(eureka().Answer(names, sign))
 	})
 }

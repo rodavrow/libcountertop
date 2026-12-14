@@ -35,8 +35,9 @@ func (s *source) Install(ctx context.Context, version string, progress func(floa
 	progress(1)
 	return s.installErr
 }
-func (s *source) Restart(why string) { s.restarted = why }
-func (s *source) Builds(ctx context.Context) ([]releases.Release, error) {
+func (s *source) Restart(why string)                         { s.restarted = why }
+func (s *source) At(context.Context, string) (string, error) { return "2.0", nil }
+func (s *source) Builds(ctx context.Context, _ string) ([]releases.Release, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -46,7 +47,7 @@ func (s *source) Builds(ctx context.Context) ([]releases.Release, error) {
 		{Tag: "0.9"},
 	}, s.listErr
 }
-func (s *source) FetchBuild(ctx context.Context, version string) (string, error) {
+func (s *source) FetchBuild(ctx context.Context, _, version string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -54,11 +55,12 @@ func (s *source) FetchBuild(ctx context.Context, version string) (string, error)
 	return version, s.fetchErr
 }
 
-type settings struct{ schema.Update }
+type settings struct{ Update schema.Update }
 
 func (s *settings) Read() schema.Update        { return s.Update }
 func (s *settings) Channel(v string) error     { s.Update.Channel = v; return nil }
 func (s *settings) LastVersion(v string) error { s.Update.LastVersion = v; return nil }
+func (s *settings) Source(v string) error      { s.Update.Source = v; return nil }
 
 func execute(ctx context.Context, src *source, args ...string) (string, error) {
 	u := firmware.New(firmware.Dependencies[string]{

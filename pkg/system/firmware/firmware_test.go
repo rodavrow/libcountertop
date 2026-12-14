@@ -21,6 +21,7 @@ type source struct {
 	fetched   error
 	installed error
 	restarted string
+	address   string
 
 	hold     chan struct{}
 	installs atomic.Int32
@@ -68,11 +69,17 @@ type trialSource struct {
 func (t trialSource) RolledBack() string { return t.from }
 func (t trialSource) Commit()            {}
 
-type settings struct{ schema.Update }
+func (s *source) At(_ context.Context, address string) (manifest, error) {
+	s.address = address
+	return manifest{version: s.offered}, s.fetched
+}
+
+type settings struct{ Update schema.Update }
 
 func (s *settings) Read() schema.Update        { return s.Update }
 func (s *settings) Channel(v string) error     { s.Update.Channel = v; return nil }
 func (s *settings) LastVersion(v string) error { s.Update.LastVersion = v; return nil }
+func (s *settings) Source(v string) error      { s.Update.Source = v; return nil }
 
 func build(src Source[manifest], saved *settings) *Firmware[manifest] {
 	return New(Dependencies[manifest]{
@@ -80,8 +87,67 @@ func build(src Source[manifest], saved *settings) *Firmware[manifest] {
 		Settings: saved,
 		Product:  "Thing",
 		Version:  "1.0",
+		Repo:     official,
 		Channels: []string{"stable", "dev"},
 	})
+}
+
+const official = "https://github.com/o/thing"
+
+func TestTheCustomChannelIsAlwaysOffered(t *testing.T) {
+	u := build(&source{}, &settings{})
+	if got := u.Channels(); !slices.Equal(got, []string{"stable", "dev", ChannelCustom}) {
+		t.Errorf("channels = %v", got)
+	}
+}
+
+func TestTheCustomChannelReadsItsSource(t *testing.T) {
+	src := &source{offered: "2.0"}
+	u := build(
+		src,
+		&settings{schema.Update{Channel: ChannelCustom, Source: "https://example.com/m.json"}},
+	)
+	u.Check(context.Background())
+	if src.address != "https://example.com/m.json" || u.Offer().Finding != Available {
+		t.Errorf("read %q, finding %d", src.address, u.Offer().Finding)
+	}
+
+	bare := build(&source{offered: "2.0"}, &settings{schema.Update{Channel: ChannelCustom}})
+	bare.Check(context.Background())
+	if got := bare.Offer().Finding; got != Unreachable {
+		t.Errorf("custom with no source = %d, want unreachable", got)
+	}
+}
+
+func TestOtherVersionsComeFromTheRepositoryFollowed(t *testing.T) {
+	var repos []string
+	saved := &settings{schema.Update{Channel: "stable", Source: "o/fork"}}
+	u := build(buildSource{source: &source{}, repos: &repos}, saved)
+	_ = u.List(context.Background())
+	saved.Update.Channel = ChannelCustom
+	_ = u.List(context.Background())
+	_ = u.InstallBuild(context.Background(), "0.9")
+	saved.Update.Source = "https://example.com/m.json"
+	_ = u.List(context.Background())
+	want := []string{official, "https://github.com/o/fork", "https://github.com/o/fork", official}
+	if !slices.Equal(repos, want) {
+		t.Errorf("repositories %v, want %v", repos, want)
+	}
+}
+
+func TestTheCustomSourceIsChecked(t *testing.T) {
+	saved := &settings{}
+	u := build(&source{}, saved)
+	for _, v := range []string{"o/fork", "https://example.com/m.json", ""} {
+		if err := u.Controls().Change("source", " "+v+" "); err != nil || saved.Update.Source != v {
+			t.Errorf("source %q: %v, saved %q", v, err, saved.Update.Source)
+		}
+	}
+	for _, v := range []string{"ftp://example.com/m.json", "echolocal", "/data/local/tmp/manifest.json"} {
+		if err := u.Controls().Change("source", v); err == nil {
+			t.Errorf("source %q was taken", v)
+		}
+	}
 }
 
 func TestAnUnknownSavedChannelFallsBackToTheFirst(t *testing.T) {
@@ -194,15 +260,20 @@ type buildSource struct {
 	*source
 	builds []releases.Release
 	listed error
+	repos  *[]string
 }
 
-func (b buildSource) Builds(
-	context.Context,
-) ([]releases.Release, error) {
+func (b buildSource) Builds(_ context.Context, repo string) ([]releases.Release, error) {
+	if b.repos != nil {
+		*b.repos = append(*b.repos, repo)
+	}
 	return b.builds, b.listed
 }
 
-func (b buildSource) FetchBuild(_ context.Context, version string) (manifest, error) {
+func (b buildSource) FetchBuild(_ context.Context, repo, version string) (manifest, error) {
+	if b.repos != nil {
+		*b.repos = append(*b.repos, repo)
+	}
 	return manifest{version: version}, b.fetched
 }
 

@@ -174,6 +174,7 @@ alarm:
   light: Wake light
   minute: Minute
   minutes: '{{.N}} min'
+  more: "More options"
   name: Name
   'on': Alarm on
   once: Once
@@ -231,12 +232,29 @@ align:
   left: Left
   random: Random
   right: Right
+appsections:
+  group: "Groups"
+  title: "Dock and App Launcher"
 apps:
   empty: No apps
   group:
     apps: Apps
   hint: Tap the star to keep an app in the dock. Hold a tile, then drag it to move it.
+  icons:
+    large: "Large"
+    medium: "Medium"
+    small: "Small"
+  section:
+    home: "Home"
+    everyday: "Everyday"
+    listen: "Listen"
+    watch: "Watch"
+    talk: "Talk"
+    more: "More"
   setting:
+    icons:
+      _: "Icon size"
+      help: "How large the Apps screen draws icons; they shrink if all apps would not fit"
     dock:
       _: Apps in the dock
       help: Comma-separated app ids shown in the dock, in app order
@@ -747,12 +765,31 @@ cast:
   entity:
     bundle: Cast bundle
     forecast: Cast forecast
+    forecast_id: Cast forecast identity
+    multizone: Cast speaker groups
     oracle: Cast oracle
     receiver: Cast receiver
     youtube:
       skip: YouTube SponsorBlock categories
   group:
     cast: Cast
+  groups:
+    google_home: Google Home
+    led_by: Led by {{.Name}}
+    link:
+      changed: Linked, network changed
+      linked: Linked
+      not_linked: Not linked
+      "off": "Off"
+    none: No speaker groups found
+    role:
+      leader: Leader
+      member: Member
+      none: Not a member
+    state:
+      looking: Looking for the group
+      playing: Playing
+      ready: Ready
   refused: 'Chromecast: {{.Name}} can''t play on this device'
   setting:
     bundle:
@@ -761,6 +798,12 @@ cast:
     forecast:
       _: Forecast
       help: URL of a forecast signing service, used when Bundle gives nothing and Oracle is empty
+    forecast_id:
+      _: Forecast identity
+      help: Identity MAC; empty uses the default
+    multizone:
+      _: Speaker groups
+      help: Join Google Home speaker groups and link to a Home; needs Forecast
     oracle:
       _: Oracle
       help: URL of a cast oracle for credentials when Bundle gives nothing; empty with no Forecast self-issues
@@ -960,6 +1003,13 @@ display:
   theme: Theme
   timer: Timer style
   title: Display
+dock:
+  group:
+    dock: Charging base
+  setting:
+    flash:
+      _: Flash night light for alarms
+      help: The charging base's night light flashes while an alarm or timer rings
 doorbell:
   add: Add doorbell
   added: Added
@@ -1150,6 +1200,9 @@ features:
   dial:
     _: YouTube casting
     hint: YouTube, YouTube Music and YouTube TV without Google Cast
+  groups:
+    _: Speaker groups
+    hint: Play in Google Home speaker groups
   jellyfin:
     _: Jellyfin
     hint: Server and sign-in
@@ -1797,6 +1850,9 @@ lovelace:
     dashboard:
       _: Dashboard
       help: Home Assistant dashboard shown in dashboard mode; empty uses the default dashboard
+    header:
+      _: Header
+      help: Home Assistant's header across the top of the dashboard, with the view tabs
     saver_dashboard:
       _: Screensaver dashboard
       help: Home Assistant dashboard shown as the screensaver; empty uses the default dashboard
@@ -1809,6 +1865,9 @@ lovelace:
     scale:
       _: Render scale
       help: Zoom of the Home Assistant dashboard page, from 50 to 100 percent
+    sidebar:
+      _: Sidebar
+      help: Home Assistant's sidebar beside the dashboard
     theme:
       _: Theme
       help: Home Assistant theme applied to the dashboard pages; empty keeps the default theme
@@ -2483,6 +2542,12 @@ screen:
       _: Volume panel position
       help: Side of the screen the volume panel appears on
 settings:
+  connectivity: "Connectivity"
+  tier:
+    applications: "Applications"
+    general: "General settings"
+    interface: "Interface"
+    voice: "Voice"
   about: About
   assistants: Voice assistants
   camera: Camera
@@ -2619,7 +2684,19 @@ system:
     hint: TLS certificate validation
   title: System
 tessera:
+  bottom:
+    dock: Page panel
+    home: Home page
+    'off': Nothing
   starting: Tessera is starting
+  turn:
+    cover: Cover
+    deck: Deck
+    fade: Fade
+    none: None
+    reveal: Reveal
+    slide: Slide
+    zoom: Zoom
 theme:
   custom:
     _: Custom
@@ -2732,6 +2809,9 @@ timer:
   new: "New timer"
   pause: "Pause"
   preset: "{{.Minutes}} min"
+  custom: "Custom"
+  running: "Running"
+  minutes: "min"
   resume: "Resume"
   start: "Start"
   failed: "Not sent"
@@ -2888,6 +2968,7 @@ update:
   available: '{{.Version}} available'
   channel:
     _: Update channel
+    custom: Custom
     dev: Development
     stable: Stable
   check: Check for updates
@@ -2902,6 +2983,9 @@ update:
     channel:
       _: Update channel
       help: Release channel firmware updates come from; changing it checks for an update
+    source:
+      _: Custom update source
+      help: GitHub repository (owner/name) whose newest release is installed, or the address of a manifest.json
   title: Software update
   unreachable: Couldn't reach the update server
   versions:

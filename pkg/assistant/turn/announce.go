@@ -25,7 +25,7 @@ func (t *Conversation) announce(a esphome.Announce) {
 		t.announcePlain(a)
 		return
 	}
-	slog.Info("announce", "text", a.Text, "start_conversation", a.StartConversation)
+	slog.Debug("announce", "text", a.Text, "start_conversation", a.StartConversation)
 
 	an := &announcement{
 		Announce: a,
@@ -39,7 +39,7 @@ func (t *Conversation) announce(a esphome.Announce) {
 
 // announcePlain plays an announcement without showing it, outside the conversation's own events.
 func (t *Conversation) announcePlain(a esphome.Announce) {
-	slog.Info("announce", "text", a.Text, "start_conversation", a.StartConversation)
+	slog.Debug("announce", "text", a.Text, "start_conversation", a.StartConversation)
 
 	t.player.Sounding(true)
 	claim := t.sound.Announce(func(ctx context.Context, _ Speaker) error {

@@ -1,13 +1,16 @@
-package sendspin
+package timed
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 const tailFrames = int64(0)
 
 func anchored(t *testing.T) *Output {
 	t.Helper()
 
-	o := NewOutput(nil)
+	o := NewOutput("test", nil)
 	o.queue = newQueue(queueFrames)
 	o.ready = true
 	o.anchored = true
@@ -43,7 +46,7 @@ func rendered(o *Output, from uint64, n int) []int16 {
 
 func TestAChunkLandsOnTheFrameItsTimestampAsksFor(t *testing.T) {
 	o := anchored(t)
-	o.write(microsFor(480), tone(10, 500))
+	o.Write(microsFor(480), tone(10, 500))
 
 	if got := rendered(o, 1000, 10)[0]; got != 0 {
 		t.Errorf("at the anchor = %d, want silence, the audio is 480 frames later", got)
@@ -53,15 +56,44 @@ func TestAChunkLandsOnTheFrameItsTimestampAsksFor(t *testing.T) {
 	}
 }
 
+func TestAFrozenQueueKeepsItsAudioAndPlaysItShiftedAfterThaw(t *testing.T) {
+	o := anchored(t)
+	o.Write(microsFor(480), tone(10, 500))
+	o.Freeze()
+
+	if got := rendered(o, 1480, 10)[0]; got != 0 {
+		t.Errorf("while frozen = %d, want silence", got)
+	}
+	if got := rendered(o, 3000, 10)[0]; got != 0 {
+		t.Errorf("long after its frame, still frozen = %d, want silence", got)
+	}
+
+	o.Thaw(2 * time.Second)
+	paused := uint64(2 * Rate)
+	if got := rendered(o, 1480+paused, 10)[0]; got != 500 {
+		t.Errorf("after thaw at the shifted frame = %d, want 500", got)
+	}
+}
+
+func TestThawWithoutAFreezeLeavesQueuedAudioInPlace(t *testing.T) {
+	o := anchored(t)
+	o.Write(microsFor(480), tone(10, 500))
+
+	o.Thaw(10 * time.Minute)
+	if got := rendered(o, 1480, 10)[0]; got != 500 {
+		t.Errorf("at its own frame after a thaw with no freeze = %d, want 500", got)
+	}
+}
+
 func TestANewStreamAfterADayHoldsOnlyItsOwnAudio(t *testing.T) {
 	o := anchored(t)
-	o.write(microsFor(0), tone(4800, 900))
+	o.Write(microsFor(0), tone(4800, 900))
 	o.reset()
 
 	const day = 1<<63 + 7469580288
 	o.Render(day, frames(10))
 	o.anchored, o.frame, o.at, o.played = true, day+31256, 0, day+31256
-	o.write(microsFor(0), tone(10, 400))
+	o.Write(microsFor(0), tone(10, 400))
 
 	if got := o.queue.frames(); got != 10 {
 		t.Fatalf("the queue holds %d frames after one 10-frame chunk", got)
@@ -73,8 +105,8 @@ func TestANewStreamAfterADayHoldsOnlyItsOwnAudio(t *testing.T) {
 
 func TestOrderOfArrivalDoesNotMoveAudio(t *testing.T) {
 	o := anchored(t)
-	o.write(microsFor(480), tone(10, 700))
-	o.write(microsFor(0), tone(10, 300))
+	o.Write(microsFor(480), tone(10, 700))
+	o.Write(microsFor(0), tone(10, 300))
 
 	if got := rendered(o, 1000, 10)[0]; got != 300 {
 		t.Errorf("first chunk = %d, want 300", got)
@@ -86,8 +118,8 @@ func TestOrderOfArrivalDoesNotMoveAudio(t *testing.T) {
 
 func TestAGapPlaysAsSilenceRatherThanShiftingWhatFollows(t *testing.T) {
 	o := anchored(t)
-	o.write(microsFor(0), tone(10, 400))
-	o.write(microsFor(2000), tone(10, 900))
+	o.Write(microsFor(0), tone(10, 400))
+	o.Write(microsFor(2000), tone(10, 900))
 
 	if got := rendered(o, 1010, 10)[0]; got != 0 {
 		t.Errorf("in the gap = %d, want silence", got)
@@ -101,7 +133,7 @@ func TestAudioThatArrivesAfterItsFrameIsDropped(t *testing.T) {
 	o := anchored(t)
 	rendered(o, 5000, 10)
 
-	o.write(microsFor(0), tone(10, 600))
+	o.Write(microsFor(0), tone(10, 600))
 
 	if o.late.Load() != 1 {
 		t.Errorf("late = %d, want 1", o.late.Load())
@@ -115,7 +147,7 @@ func TestAPartlyLateChunkKeepsTheFramesStillToCome(t *testing.T) {
 	o := anchored(t)
 	rendered(o, 1005, 1)
 
-	o.write(microsFor(0), tone(10, 800))
+	o.Write(microsFor(0), tone(10, 800))
 
 	if got := rendered(o, 1005, 5)[0]; got != 800 {
 		t.Errorf("remainder = %d, want 800", got)
@@ -124,7 +156,7 @@ func TestAPartlyLateChunkKeepsTheFramesStillToCome(t *testing.T) {
 
 func TestRenderingTheSameFrameTwiceGivesTheSameAudio(t *testing.T) {
 	o := anchored(t)
-	o.write(microsFor(0), tone(10, 250))
+	o.Write(microsFor(0), tone(10, 250))
 
 	first := rendered(o, 1000, 10)[0]
 	second := rendered(o, 1000, 10)[0]
@@ -136,7 +168,7 @@ func TestRenderingTheSameFrameTwiceGivesTheSameAudio(t *testing.T) {
 
 func TestAbsurdlyDistantAudioIsRefused(t *testing.T) {
 	o := anchored(t)
-	o.write(microsFor(holdMax+Rate), tone(10, 100))
+	o.Write(microsFor(holdMax+Rate), tone(10, 100))
 
 	if o.dropped.Load() != 1 {
 		t.Errorf("dropped = %d, want 1", o.dropped.Load())
@@ -148,7 +180,7 @@ func TestAbsurdlyDistantAudioIsRefused(t *testing.T) {
 
 func TestSuspendedPlaysNothing(t *testing.T) {
 	o := anchored(t)
-	o.write(microsFor(0), tone(10, 1000))
+	o.Write(microsFor(0), tone(10, 1000))
 	o.held = true
 
 	if got := rendered(o, 1000, 10)[0]; got != 0 {
@@ -158,8 +190,8 @@ func TestSuspendedPlaysNothing(t *testing.T) {
 
 func TestFlushDropsTheAnchor(t *testing.T) {
 	o := anchored(t)
-	o.write(microsFor(0), tone(10, 100))
-	o.flush()
+	o.Write(microsFor(0), tone(10, 100))
+	o.Flush()
 
 	if o.anchored {
 		t.Error("still anchored after a flush")
@@ -182,7 +214,7 @@ const heard = 1000 + uint64(tailFrames)
 func listening(t *testing.T) *Output {
 	t.Helper()
 	o := anchored(t)
-	o.write(microsFor(0), ramp(int(tailFrames)+4800))
+	o.Write(microsFor(0), ramp(int(tailFrames)+4800))
 	o.played = heard
 	return o
 }

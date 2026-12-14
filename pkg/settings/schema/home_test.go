@@ -97,3 +97,31 @@ func TestTheHomeAssistantModeSpeaksAsItself(t *testing.T) {
 		t.Errorf("Speaks() = %q for the Home Assistant mode", got)
 	}
 }
+
+func TestEveryTesseraBottomHasItsOwnLabel(t *testing.T) {
+	seen := map[string]TesseraBottom{}
+	for _, b := range TesseraBottoms() {
+		label := b.Label()
+		if label == "" || label == string(b) || label == "tessera.bottom."+string(b) {
+			t.Errorf("%s is labeled %q", b, label)
+		}
+		if other, dup := seen[label]; dup {
+			t.Errorf("%s and %s are both labeled %q", other, b, label)
+		}
+		seen[label] = b
+	}
+}
+
+func TestEveryTesseraTurnHasItsOwnLabel(t *testing.T) {
+	seen := map[string]TesseraTurn{}
+	for _, turn := range TesseraTurns() {
+		label := turn.Label()
+		if label == "" || label == string(turn) || label == "tessera.turn."+string(turn) {
+			t.Errorf("%s is labeled %q", turn, label)
+		}
+		if other, dup := seen[label]; dup {
+			t.Errorf("%s and %s are both labeled %q", other, turn, label)
+		}
+		seen[label] = turn
+	}
+}

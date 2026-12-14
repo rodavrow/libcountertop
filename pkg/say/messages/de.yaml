@@ -174,6 +174,7 @@ alarm:
   light: Lichtwecker
   minute: Minute
   minutes: '{{.N}} Min.'
+  more: "Weitere Optionen"
   name: Name
   'on': Wecker an
   once: Einmalig
@@ -231,12 +232,29 @@ align:
   left: Links
   random: Zufällig
   right: Rechts
+appsections:
+  group: "Gruppen"
+  title: "Dock und App-Launcher"
 apps:
   empty: Keine Apps
   group:
     apps: Apps
   hint: Tippe auf den Stern, um eine App im Dock zu behalten. Halte eine Kachel gedrückt und ziehe sie zum Verschieben.
+  icons:
+    large: "Groß"
+    medium: "Mittel"
+    small: "Klein"
+  section:
+    home: "Zuhause"
+    everyday: "Alltag"
+    listen: "Hören"
+    watch: "Ansehen"
+    talk: "Sprechen"
+    more: "Mehr"
   setting:
+    icons:
+      _: "Symbolgröße"
+      help: "Wie groß der App-Bildschirm Symbole zeigt; sie werden kleiner, wenn sonst nicht alle Apps passen"
     dock:
       _: Apps im Dock
       help: Kommagetrennte App-IDs im Dock, in App-Reihenfolge
@@ -744,12 +762,31 @@ cast:
   entity:
     bundle: Cast-Bundle
     forecast: Cast-Forecast
+    forecast_id: Cast-Forecast-Identität
+    multizone: Cast-Lautsprechergruppen
     oracle: Cast-Oracle
     receiver: Cast-Receiver
     youtube:
       skip: YouTube-SponsorBlock-Kategorien
   group:
     cast: Cast
+  groups:
+    google_home: Google Home
+    led_by: Geleitet von {{.Name}}
+    link:
+      changed: Verknüpft, Netzwerk geändert
+      linked: Verknüpft
+      not_linked: Nicht verknüpft
+      "off": Aus
+    none: Keine Lautsprechergruppen gefunden
+    role:
+      leader: Leiter
+      member: Mitglied
+      none: Kein Mitglied
+    state:
+      looking: Suche nach der Gruppe
+      playing: Spielt
+      ready: Bereit
   refused: 'Chromecast: {{.Name}} kann auf diesem Gerät nicht abgespielt werden'
   setting:
     bundle:
@@ -758,6 +795,12 @@ cast:
     forecast:
       _: Forecast
       help: URL eines Forecast-Signierdienstes, genutzt wenn Bundle nichts liefert und Oracle leer ist
+    forecast_id:
+      _: Forecast-Identität
+      help: Identitäts-MAC; leer nutzt den Standard
+    multizone:
+      _: Lautsprechergruppen
+      help: Google-Home-Lautsprechergruppen beitreten und mit einem Zuhause verknüpfen; braucht Forecast
     oracle:
       _: Oracle
       help: URL eines Cast-Oracles für Zugangsdaten, wenn Bundle nichts liefert; leer und ohne Forecast stellt das Gerät sie selbst aus
@@ -954,6 +997,13 @@ display:
   theme: Design
   timer: Timerstil
   title: Display
+dock:
+  group:
+    dock: Ladestation
+  setting:
+    flash:
+      _: Nachtlicht bei Alarmen blinken
+      help: Das Nachtlicht der Ladestation blinkt, während ein Wecker oder Timer klingelt
 doorbell:
   add: Türklingel hinzufügen
   added: Hinzugefügt
@@ -1144,6 +1194,9 @@ features:
   dial:
     _: YouTube-Casting
     hint: YouTube, YouTube Music und YouTube TV ohne Google Cast
+  groups:
+    _: Lautsprechergruppen
+    hint: In Google Home-Lautsprechergruppen abspielen
   jellyfin:
     _: Jellyfin
     hint: Server und Anmeldung
@@ -1791,6 +1844,9 @@ lovelace:
     dashboard:
       _: Dashboard
       help: Home-Assistant-Dashboard im Dashboard-Modus; leer nutzt das Standard-Dashboard
+    header:
+      _: Kopfzeile
+      help: Die Kopfzeile von Home Assistant oben im Dashboard, mit den Ansicht-Tabs
     saver_dashboard:
       _: Bildschirmschoner-Dashboard
       help: Home-Assistant-Dashboard als Bildschirmschoner; leer nutzt das Standard-Dashboard
@@ -1803,6 +1859,9 @@ lovelace:
     scale:
       _: Darstellungsgröße
       help: Zoom der Home-Assistant-Dashboardseite, von 50 bis 100 Prozent
+    sidebar:
+      _: Seitenleiste
+      help: Die Seitenleiste von Home Assistant neben dem Dashboard
     theme:
       _: Design
       help: Home-Assistant-Design für die Dashboardseiten; leer behält das Standarddesign
@@ -2468,6 +2527,12 @@ screen:
       _: Position der Lautstärkeleiste
       help: Bildschirmseite, an der die Lautstärkeleiste erscheint
 settings:
+  connectivity: "Konnektivität"
+  tier:
+    applications: "Anwendungen"
+    general: "Allgemeine Einstellungen"
+    interface: "Oberfläche"
+    voice: "Sprache"
   about: Info
   assistants: Sprachassistenten
   camera: Kamera
@@ -2604,7 +2669,19 @@ system:
     hint: TLS-Zertifikatsprüfung
   title: System
 tessera:
+  bottom:
+    dock: Seitenleiste
+    home: Startseite
+    'off': Nichts
   starting: Tessera wird gestartet
+  turn:
+    cover: Überdecken
+    deck: Stapel
+    fade: Überblenden
+    none: Keiner
+    reveal: Aufdecken
+    slide: Schieben
+    zoom: Zoom
 theme:
   custom:
     _: Eigenes
@@ -2717,6 +2794,9 @@ timer:
   new: "Neuer Timer"
   pause: "Pausieren"
   preset: "{{.Minutes}} Min."
+  custom: "Eigene"
+  running: "Laufend"
+  minutes: "Min."
   resume: "Fortsetzen"
   start: "Starten"
   failed: "Nicht gesendet"
@@ -2871,6 +2951,7 @@ update:
   available: '{{.Version}} verfügbar'
   channel:
     _: Update-Kanal
+    custom: Eigene
     dev: Entwicklung
     stable: Stabil
   check: Nach Updates suchen
@@ -2885,6 +2966,9 @@ update:
     channel:
       _: Update-Kanal
       help: Release-Kanal, aus dem Firmware-Updates kommen; eine Änderung sucht nach einem Update
+    source:
+      _: Eigene Update-Quelle
+      help: GitHub-Repository (Besitzer/Name), dessen neueste Version installiert wird, oder die Adresse einer manifest.json
   title: Softwareupdate
   unreachable: Update-Server nicht erreichbar
   versions:

@@ -44,7 +44,7 @@ type keys struct {
 	changed  func(*cast.Credentials)
 	oracle   func() string
 	bundle   func() string
-	forecast func() string
+	forecast func() cast.Forecast
 	synced   func(do func()) (stop func())
 	cloud    func() bool
 
@@ -225,8 +225,8 @@ func (k *keys) step(ctx context.Context, bundle, oracle string) time.Duration {
 		}
 	}
 	if oracle == "" && k.forecast != nil {
-		if url := k.forecast(); url != "" {
-			return k.fromForecast(ctx, url)
+		if f := k.forecast(); f.URL != "" {
+			return k.fromForecast(ctx, f)
 		}
 	}
 	wait := k.fromOracle(ctx, oracle)
@@ -279,10 +279,11 @@ func (k *keys) loadBundle(ctx context.Context, url string) (*cast.Bundle, error)
 	return k.fetchBundle(ctx, url)
 }
 
-func (k *keys) fromForecast(ctx context.Context, url string) time.Duration {
+func (k *keys) fromForecast(ctx context.Context, f cast.Forecast) time.Duration {
 	now := time.Now()
+	from := f.URL + "#" + f.Identity
 	h := k.held.Load()
-	if h.creds.Remote && h.from == url && now.Before(h.creds.NotAfter) {
+	if h.creds.Remote && h.from == from && now.Before(h.creds.NotAfter) {
 		return h.creds.NotAfter.Sub(now)
 	}
 
@@ -291,7 +292,7 @@ func (k *keys) fromForecast(ctx context.Context, url string) time.Duration {
 		slog.Warn("making a cast forecast peer", "err", err)
 		return retry
 	}
-	f := cast.Forecast{URL: url, Client: fetch.Client(30 * time.Second)}
+	f.Client = fetch.Client(30 * time.Second)
 	creds, theirs, err := f.Sign(ctx, peer, nil, []cast.Hash{cast.SHA1, cast.SHA256}, key)
 	if err != nil {
 		slog.Warn("asking the cast forecast", "err", err)
@@ -309,7 +310,7 @@ func (k *keys) fromForecast(ctx context.Context, url string) time.Duration {
 		return retry
 	}
 
-	k.set(creds, url)
+	k.set(creds, from)
 	return creds.NotAfter.Sub(now)
 }
 

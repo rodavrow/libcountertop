@@ -25,6 +25,8 @@ type App struct {
 	Icon string
 	SVG  string
 	Open func()
+	// Section sorts the app on the Apps screen; empty takes the section its ID belongs to.
+	Section Section
 }
 
 func (a App) Label() string {
@@ -36,6 +38,7 @@ func (a App) Label() string {
 
 type Options struct {
 	Settings storage.Section[schema.Apps]
+	Screen   storage.Section[schema.Screen]
 	DeviceID uint32
 	Shell    *shell.Shell
 	Wake     func()
@@ -59,6 +62,8 @@ type Apps struct {
 }
 
 type drag struct {
+	// section is where the held app sits; from is its place within it.
+	section Section
 	from    int
 	dx, dy  float32
 	dropped time.Time
@@ -153,6 +158,13 @@ func (a *Apps) SetDocked(id string, on bool) {
 	})
 }
 
+// MoveIn moves an app within its section on the Apps screen.
+func (a *Apps) MoveIn(group []App, from, to int) {
+	if order := moveWithin(a.List(), group, from, to, a.sectionOf); order != nil {
+		a.set("order", func(c *schema.Apps) { c.Order = order })
+	}
+}
+
 func (a *Apps) Move(from, to int) {
 	list := a.List()
 	if from == to || from < 0 || to < 0 || from >= len(list) || to >= len(list) {
@@ -183,13 +195,16 @@ func (a *Apps) open() {
 	a.options.Shell.Push(a.view)
 }
 
+// Dock is the starred apps, in the order the dock list gives them.
 func (a *Apps) Dock() []drawer.Entry {
-	dock := a.options.Settings.Read().Dock
+	list := a.List()
 	var out []drawer.Entry
-	for _, app := range a.List() {
-		if !slices.Contains(dock, app.ID) {
+	for _, id := range a.options.Settings.Read().Dock {
+		at := slices.IndexFunc(list, func(app App) bool { return app.ID == id })
+		if at < 0 {
 			continue
 		}
+		app := list[at]
 		out = append(out, drawer.Entry{
 			Name:  app.Label,
 			Order: drawer.OrderFavorites + len(out),

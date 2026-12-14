@@ -144,19 +144,15 @@ func TestFLACPlaysTheFrameTheChunkCarried(t *testing.T) {
 	}
 	defer d.close()
 
-	o := anchored(t)
+	o := playing(t)
 	for i, chunk := range chunks {
 		pcm, err := d.decode(chunk)
 		if err != nil {
 			t.Fatalf("decoding chunk %d: %v", i, err)
 		}
 		if len(pcm) > 0 {
-			o.write(microsFor(int64(i*chunkBlock)), pcm)
+			o.Write(microsFor(int64(i*chunkBlock)), pcm)
 		}
-	}
-
-	if o.base != 1000 {
-		t.Fatalf("audio starts at frame %d, want %d", o.base, 1000)
 	}
 
 	played := streamBlocks * chunkBlock
@@ -240,7 +236,7 @@ func TestPCMRendersWhatWasEncoded(t *testing.T) {
 		t.Fatalf("newPCMDecoder: %v", err)
 	}
 
-	o := anchored(t)
+	o := playing(t)
 	for b := range streamBlocks {
 		chunk := make([]byte, chunkBlock*Channels*2)
 		for i := range chunkBlock * Channels {
@@ -251,13 +247,44 @@ func TestPCMRendersWhatWasEncoded(t *testing.T) {
 		if err != nil {
 			t.Fatalf("decoding chunk %d: %v", b, err)
 		}
-		o.write(microsFor(int64(b*chunkBlock)), pcm)
+		o.Write(microsFor(int64(b*chunkBlock)), pcm)
 	}
 
 	got := rendered(o, 1000, streamBlocks*chunkBlock)
 	if at := firstWrong(got, want); at >= 0 {
 		t.Errorf("output frame %d is %d, want %d", at/Channels, got[at], want[at])
 	}
+}
+
+type startSink struct{}
+
+func (startSink) Attach(Renderer)          {}
+func (startSink) FrameAt(time.Time) uint64 { return 1000 }
+
+type unsyncedClock struct{}
+
+func (unsyncedClock) Local(server int64) time.Time {
+	return time.Unix(0, 0).Add(time.Duration(server) * time.Microsecond)
+}
+func (unsyncedClock) Now() int64   { return 0 }
+func (unsyncedClock) Synced() bool { return false }
+
+func playing(t *testing.T) *Output {
+	t.Helper()
+	o := NewOutput(startSink{})
+	if err := o.Open(Rate, Channels, Bits); err != nil {
+		t.Fatal(err)
+	}
+	o.Use(unsyncedClock{})
+	return o
+}
+
+func microsFor(n int64) int64 { return n * 1e6 / Rate }
+
+func rendered(o *Output, from uint64, n int) []int16 {
+	buf := make([]int16, n*Channels)
+	o.Render(from, buf)
+	return buf
 }
 
 func firstWrong(got, want []int16) int {

@@ -1,4 +1,4 @@
-package sendspin
+package timed
 
 import (
 	"fmt"
@@ -6,8 +6,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	ssync "github.com/Sendspin/sendspin-go/pkg/sync"
 )
 
 const holdMax = 60 * Rate
@@ -22,13 +20,15 @@ const (
 )
 
 type Output struct {
+	name     string
 	p        Sink
 	controls Controls
-	clock    *ssync.ClockSync
+	clock    Clock
 
-	mu    sync.Mutex
-	ready bool
-	held  bool
+	mu     sync.Mutex
+	ready  bool
+	held   bool
+	frozen bool
 
 	base   uint64
 	played uint64
@@ -49,29 +49,24 @@ type Output struct {
 	dropped atomic.Int64
 }
 
-var (
-	_ Producer = (*Output)(nil)
-	_ Renderer = (*Output)(nil)
-)
-
-func NewOutput(p Sink, controls ...Controls) *Output {
-	o := &Output{p: p}
+func NewOutput(name string, p Sink, controls ...Controls) *Output {
+	o := &Output{name: name, p: p}
 	if len(controls) > 0 {
 		o.controls = controls[0]
 	}
 	return o
 }
 
-func (o *Output) use(clock *ssync.ClockSync) {
+func (o *Output) Use(clock Clock) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.clock = clock
 }
 
-func (o *Output) open(sampleRate, channels, bitDepth int) error {
+func (o *Output) Open(sampleRate, channels, bitDepth int) error {
 	if sampleRate != Rate || channels != Channels || bitDepth != Bits {
-		return fmt.Errorf("sendspin: cannot play %d Hz/%dch/%d-bit, the speaker is %d/%d/%d",
-			sampleRate, channels, bitDepth, Rate, Channels, Bits)
+		return fmt.Errorf("%s: cannot play %d Hz/%dch/%d-bit, the speaker is %d/%d/%d",
+			o.name, sampleRate, channels, bitDepth, Rate, Channels, Bits)
 	}
 
 	o.mu.Lock()
@@ -85,7 +80,7 @@ func (o *Output) open(sampleRate, channels, bitDepth int) error {
 	return nil
 }
 
-func (o *Output) close() {
+func (o *Output) Close() {
 	o.p.Attach(nil)
 
 	o.mu.Lock()
@@ -94,7 +89,7 @@ func (o *Output) close() {
 	o.reset()
 }
 
-func (o *Output) write(at int64, samples []int16) {
+func (o *Output) Write(at int64, samples []int16) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
@@ -145,14 +140,14 @@ func (o *Output) frameFor(at int64) uint64 {
 		return uint64(int64(o.frame) + (at-o.at)*Rate/1e6)
 	}
 
-	due := o.clock.ServerToLocalTime(at)
+	due := o.clock.Local(at)
 	o.frame = o.p.FrameAt(due)
 	o.at = at
 	o.anchored = true
 	o.played = o.frame
 
-	slog.Debug("sendspin anchored", "frame", o.frame, "ahead_ms", time.Until(due).Milliseconds(),
-		"lead_ms", (at-o.clock.ServerMicrosNow())/1000, "quality", o.clock.CheckQuality())
+	slog.Debug(o.name+" anchored", "frame", o.frame, "ahead_ms", time.Until(due).Milliseconds(),
+		"lead_ms", (at-o.clock.Now())/1000, "synced", o.clock.Synced())
 	return o.frame
 }
 
@@ -160,6 +155,9 @@ func (o *Output) Render(from uint64, buf []int16) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
+	if o.frozen {
+		return
+	}
 	if from > o.played {
 		o.played = from
 	}
@@ -182,13 +180,10 @@ func (o *Output) correct(from uint64) {
 	}
 	now := o.now
 	if now == nil {
-		if o.clock == nil {
+		if o.clock == nil || !o.clock.Synced() {
 			return
 		}
-		if o.clock.CheckQuality() == ssync.QualityLost {
-			return
-		}
-		now = o.clock.ServerMicrosNow
+		now = o.clock.Now
 	}
 
 	want := int64(o.frame) + (now()-o.at)*Rate/1e6
@@ -198,14 +193,14 @@ func (o *Output) correct(from uint64) {
 
 	if from >= o.nextReport {
 		o.nextReport = from + Rate
-		slog.Debug("sendspin correction", "off_ms", int64(off)*1000/Rate,
+		slog.Debug(o.name+" correction", "off_ms", int64(off)*1000/Rate,
 			"drift_ms", int64(o.drift)*1000/Rate, "from", from, "want", want,
 			"anchor_frame", o.frame, "corrected", o.corrected,
 			"queued_ms", int64(o.queue.frames())*1000/Rate)
 	}
 
 	if off > maxSnap || off < -maxSnap {
-		slog.Warn("sendspin re-anchoring", "off_s", int64(off)/Rate)
+		slog.Warn(o.name+" re-anchoring", "off_s", int64(off)/Rate)
 		o.anchored = false
 		o.drift = 0
 		return
@@ -217,14 +212,14 @@ func (o *Output) correct(from uint64) {
 		o.frame += uint64(n)
 		o.corrected += int64(n)
 		o.drift = 0
-		slog.Debug("sendspin snapped later", "ms", n*1000/Rate)
+		slog.Debug(o.name+" snapped later", "ms", n*1000/Rate)
 	case o.drift < -snapBand:
 		n := min(int(-o.drift), o.queue.frames()-1)
 		o.queue.drop(n)
 		o.frame -= uint64(n)
 		o.corrected -= int64(n)
 		o.drift = 0
-		slog.Debug("sendspin snapped earlier", "ms", n*1000/Rate)
+		slog.Debug(o.name+" snapped earlier", "ms", n*1000/Rate)
 	case o.drift > driftBand:
 		if !o.queue.repeat() {
 			return
@@ -240,16 +235,31 @@ func (o *Output) correct(from uint64) {
 	}
 }
 
-func (o *Output) drifting() (drift float64, corrected int64) {
+func (o *Output) Drifting() (drift float64, corrected int64) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.drift, o.corrected
 }
 
-func (o *Output) flush() {
+func (o *Output) Flush() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.reset()
+}
+
+func (o *Output) Freeze() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.frozen = true
+}
+
+func (o *Output) Thaw(by time.Duration) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.frozen && o.queue.frames() > 0 && by > 0 {
+		o.base += uint64(by * Rate / time.Second)
+	}
+	o.frozen = false
 }
 
 func (o *Output) reset() {
@@ -257,23 +267,24 @@ func (o *Output) reset() {
 	o.base = 0
 	o.anchored = false
 	o.drift = 0
+	o.frozen = false
 }
 
-func (o *Output) misses() (late, dropped int64) { return o.late.Load(), o.dropped.Load() }
+func (o *Output) Misses() (late, dropped int64) { return o.late.Load(), o.dropped.Load() }
 
-func (o *Output) queuedMs() int {
+func (o *Output) QueuedMs() int {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return int(int64(o.queue.frames()) * 1000 / Rate)
 }
 
-func (o *Output) setVolume(level int) {
+func (o *Output) SetVolume(level int) {
 	if o.controls.Volume != nil {
 		o.controls.Volume.Set(max(0, min(level, 100)))
 	}
 }
 
-func (o *Output) setMuted(muted bool) {
+func (o *Output) SetMuted(muted bool) {
 	if o.controls.Media != nil {
 		o.controls.Media.Mute(muted)
 	}
@@ -285,7 +296,7 @@ func (o *Output) Stand(down bool) {
 	o.held = down
 	o.mu.Unlock()
 	if was != down {
-		slog.Info("sendspin standing", "down", down, "queued_ms", o.queuedMs())
+		slog.Info(o.name+" standing", "down", down, "queued_ms", o.QueuedMs())
 	}
 }
 
@@ -298,7 +309,7 @@ func (o *Output) heard(from uint64) uint64 {
 	return o.p.FrameAt(time.Now())
 }
 
-func (o *Output) volume() int {
+func (o *Output) Volume() int {
 	if o.controls.Volume != nil {
 		return max(0, min(o.controls.Volume.Level(), 100))
 	}

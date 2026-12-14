@@ -3,6 +3,7 @@ package settings
 import (
 	"testing"
 
+	"github.com/ygelfand/libcountertop/pkg/display/menu"
 	"github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/network/releases"
 	"github.com/ygelfand/libcountertop/pkg/say"
@@ -13,13 +14,22 @@ type fakeUpdates struct {
 	offer            firmware.Offer
 	catalog          firmware.Catalog
 	chose, built     string
+	channel, source  string
 	checks, installs int
 }
 
-func (f *fakeUpdates) Version() string       { return "1.0" }
-func (f *fakeUpdates) Channels() []string    { return []string{"stable", "dev"} }
-func (f *fakeUpdates) Channel() string       { return "dev" }
+func (f *fakeUpdates) Version() string { return "1.0" }
+
+func (f *fakeUpdates) Channels() []string { return []string{"stable", "dev", firmware.ChannelCustom} }
+func (f *fakeUpdates) Channel() string {
+	if f.channel == "" {
+		return "dev"
+	}
+	return f.channel
+}
 func (f *fakeUpdates) Choose(c string)       { f.chose = c }
+func (f *fakeUpdates) Source() string        { return f.source }
+func (f *fakeUpdates) SetSource(s string)    { f.source = s }
 func (f *fakeUpdates) CheckLater()           { f.checks++ }
 func (f *fakeUpdates) InstallLater()         { f.installs++ }
 func (f *fakeUpdates) Offer() firmware.Offer { return f.offer }
@@ -69,6 +79,25 @@ func TestUpdateOffersAnInstallOnlyWhenOneIsAvailable(t *testing.T) {
 		if u.chose != "stable" {
 			t.Errorf("finding %d: chose %q, want stable", c.finding, u.chose)
 		}
+	}
+}
+
+func TestCustomShowsItsSourceUnderTheChannel(t *testing.T) {
+	u := &fakeUpdates{channel: firmware.ChannelCustom, source: "o/fork"}
+	rows, acts := NewBasicPages(BasicDependencies{Updates: u}).Update().Build()
+	if len(rows) != 5 || len(acts) != 5 || rows[1].Level != 2 {
+		t.Fatalf("rows=%d acts=%d channel at %d", len(rows), len(acts), rows[1].Level)
+	}
+	if rows[2].Kind != menu.Field || rows[2].Value != "o/fork" || rows[2].Save == nil {
+		t.Fatalf("source row %+v", rows[2])
+	}
+	rows[2].Save("o/other")
+	if u.source != "o/other" {
+		t.Errorf("saved %q", u.source)
+	}
+	acts[3](0)
+	if u.checks != 1 {
+		t.Errorf("checks=%d, want 1", u.checks)
 	}
 }
 

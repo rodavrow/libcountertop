@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Group, PasswordInput, Select, Slider, Switch, Text, TextInput } from "@mantine/core";
 import type { Field as FieldType } from "./api";
 
 type Props = { field: FieldType; onChange: (value: string) => Promise<void> };
 
-export function FieldRow({ field, onChange }: Props) {
+export function FieldRow({ field, onChange, extra }: Props & { extra?: ReactNode }) {
   const wide = field.kind === "number" || field.kind === "text" || field.kind === "secret" ||
     field.kind === "credential" ||
     field.kind === "list" || field.kind === "pair" || field.kind === "triple";
@@ -18,9 +18,12 @@ export function FieldRow({ field, onChange }: Props) {
           </Text>
         )}
       </div>
-      <div style={{ flex: wide ? "0 1 320px" : "0 0 auto", minWidth: wide ? 160 : undefined }}>
-        <Control field={field} onChange={onChange} />
-      </div>
+      <Group gap={6} wrap="nowrap" style={{ flex: wide ? "0 1 320px" : "0 0 auto", minWidth: wide ? 160 : undefined }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <Control field={field} onChange={onChange} />
+        </div>
+        {extra}
+      </Group>
     </Group>
   );
 }

@@ -6,7 +6,7 @@ import (
 )
 
 var kitchen = Device{
-	ID:      "1b0cf94a40f35185c64b074179c1caa8",
+	ID:      "00112233445566778899aabbccddeeff",
 	Name:    "Kitchen",
 	Model:   "Panel",
 	Profile: SmartDisplay,
@@ -46,7 +46,7 @@ func TestEurekaInfoWithNoParamsIsTheFlatSet(t *testing.T) {
 		t.Errorf("the envelope is %v", env)
 	}
 	if data["name"] != "Kitchen" || data["version"] != float64(EurekaVersion) ||
-		data["ssdp_udn"] != "1b0cf94a-40f3-5185-c64b-074179c1caa8" || data["setup_state"] != float64(SetupDone) {
+		data["ssdp_udn"] != "00112233-4455-6677-8899-aabbccddeeff" || data["setup_state"] != float64(SetupDone) {
 		t.Errorf("the data is %v", data)
 	}
 	for _, g := range groups {
@@ -87,7 +87,7 @@ func TestEurekaInfoWithParamsIsOnlyThosePaths(t *testing.T) {
 
 	info := data["device_info"].(map[string]any)
 	if info["cloud_device_id"] != kitchen.CloudID() || info["product_name"] != "Panel" ||
-		info["ssdp_udn"] != "1b0cf94a-40f3-5185-c64b-074179c1caa8" {
+		info["ssdp_udn"] != "00112233-4455-6677-8899-aabbccddeeff" {
 		t.Errorf("device_info is %v", info)
 	}
 	if _, ok := info["capabilities"]; ok {
@@ -151,7 +151,7 @@ func TestOtherSetupRequestsAreReportedAndUnanswered(t *testing.T) {
 }
 
 func TestTheUDNIsTheIDDashed(t *testing.T) {
-	if got := kitchen.UDN(); got != "1b0cf94a-40f3-5185-c64b-074179c1caa8" {
+	if got := kitchen.UDN(); got != "00112233-4455-6677-8899-aabbccddeeff" {
 		t.Errorf("the udn is %s", got)
 	}
 }

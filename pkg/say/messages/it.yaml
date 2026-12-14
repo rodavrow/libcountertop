@@ -174,6 +174,7 @@ alarm:
   light: Luce sveglia
   minute: Minuto
   minutes: '{{.N}} min'
+  more: "Altre opzioni"
   name: Nome
   'on': Sveglia attiva
   once: Una volta
@@ -231,12 +232,29 @@ align:
   left: Sinistra
   random: Casuale
   right: Destra
+appsections:
+  group: "Gruppi"
+  title: "Dock e avvio app"
 apps:
   empty: Nessuna app
   group:
     apps: App
   hint: Tocca la stella per tenere un'app nel dock. Tieni premuto un riquadro e trascinalo per spostarlo.
+  icons:
+    large: "Grandi"
+    medium: "Medie"
+    small: "Piccole"
+  section:
+    home: "Casa"
+    everyday: "Ogni giorno"
+    listen: "Ascolta"
+    watch: "Guarda"
+    talk: "Parla"
+    more: "Altro"
   setting:
+    icons:
+      _: "Dimensione icone"
+      help: "Quanto grandi sono le icone nella schermata App; si rimpiccioliscono se le app non ci stanno tutte"
     dock:
       _: App nel dock
       help: ID delle app nel dock, separati da virgole, nell'ordine delle app
@@ -744,12 +762,31 @@ cast:
   entity:
     bundle: Cast bundle
     forecast: Cast forecast
+    forecast_id: Identità forecast Cast
+    multizone: Gruppi di altoparlanti Cast
     oracle: Cast oracle
     receiver: Ricevitore Cast
     youtube:
       skip: Categorie SponsorBlock di YouTube
   group:
     cast: Cast
+  groups:
+    google_home: Google Home
+    led_by: Guidato da {{.Name}}
+    link:
+      changed: Collegato, rete cambiata
+      linked: Collegato
+      not_linked: Non collegato
+      "off": Disattivato
+    none: Nessun gruppo di altoparlanti trovato
+    role:
+      leader: Leader
+      member: Membro
+      none: Non membro
+    state:
+      looking: Ricerca del gruppo
+      playing: In riproduzione
+      ready: Pronto
   refused: 'Chromecast: {{.Name}} non può essere riprodotto su questo dispositivo'
   setting:
     bundle:
@@ -758,6 +795,12 @@ cast:
     forecast:
       _: Forecast
       help: URL di un servizio di firma forecast, usato quando il pacchetto non dà nulla e Oracle è vuoto
+    forecast_id:
+      _: Identità forecast
+      help: MAC dell'identità; vuoto usa quella predefinita
+    multizone:
+      _: Gruppi di altoparlanti
+      help: Entra nei gruppi di altoparlanti di Google Home e collega a una casa; richiede Forecast
     oracle:
       _: Oracle
       help: URL di un oracle per le credenziali cast quando il pacchetto non dà nulla; vuoto senza forecast le genera da sé
@@ -954,6 +997,13 @@ display:
   theme: Tema
   timer: Stile timer
   title: Schermo
+dock:
+  group:
+    dock: Base di ricarica
+  setting:
+    flash:
+      _: Luce notturna lampeggiante per le sveglie
+      help: La luce notturna della base di ricarica lampeggia mentre suona una sveglia o un timer
 doorbell:
   add: Aggiungi campanello
   added: Aggiunto
@@ -1144,6 +1194,9 @@ features:
   dial:
     _: Trasmissione YouTube
     hint: YouTube, YouTube Music e YouTube TV senza Google Cast
+  groups:
+    _: Gruppi di altoparlanti
+    hint: Riproduci nei gruppi di altoparlanti di Google Home
   jellyfin:
     _: Jellyfin
     hint: Server e accesso
@@ -1791,6 +1844,9 @@ lovelace:
     dashboard:
       _: Dashboard
       help: Dashboard di Home Assistant mostrata in modalità dashboard; vuoto usa quella predefinita
+    header:
+      _: Intestazione
+      help: L'intestazione di Home Assistant in cima alla dashboard, con le schede delle viste
     saver_dashboard:
       _: Dashboard del salvaschermo
       help: Dashboard di Home Assistant mostrata come salvaschermo; vuoto usa quella predefinita
@@ -1803,6 +1859,9 @@ lovelace:
     scale:
       _: Scala di rendering
       help: Zoom della pagina dashboard di Home Assistant, dal 50 al 100 percento
+    sidebar:
+      _: Barra laterale
+      help: La barra laterale di Home Assistant accanto alla dashboard
     theme:
       _: Tema
       help: Tema di Home Assistant applicato alle pagine dashboard; vuoto mantiene quello predefinito
@@ -2470,6 +2529,12 @@ screen:
       _: Posizione pannello volume
       help: Lato dello schermo su cui compare il pannello del volume
 settings:
+  connectivity: "Connettività"
+  tier:
+    applications: "Applicazioni"
+    general: "Impostazioni generali"
+    interface: "Interfaccia"
+    voice: "Voce"
   about: Info
   assistants: Assistenti vocali
   camera: Fotocamera
@@ -2606,7 +2671,19 @@ system:
     hint: Convalida certificati TLS
   title: Sistema
 tessera:
+  bottom:
+    dock: Pannello pagine
+    home: Pagina home
+    'off': Niente
   starting: Avvio di Tessera in corso
+  turn:
+    cover: Copertura
+    deck: Mazzo
+    fade: Dissolvenza
+    none: Nessuna
+    reveal: Rivela
+    slide: Scorrimento
+    zoom: Zoom
 theme:
   custom:
     _: Personalizzato
@@ -2719,6 +2796,9 @@ timer:
   new: "Nuovo timer"
   pause: "Pausa"
   preset: "{{.Minutes}} min"
+  custom: "Personalizzato"
+  running: "In corso"
+  minutes: "min"
   resume: "Riprendi"
   start: "Avvia"
   failed: "Non inviato"
@@ -2874,6 +2954,7 @@ update:
   available: '{{.Version}} disponibile'
   channel:
     _: Canale aggiornamenti
+    custom: Personalizzato
     dev: Sviluppo
     stable: Stabile
   check: Cerca aggiornamenti
@@ -2888,6 +2969,9 @@ update:
     channel:
       _: Canale aggiornamenti
       help: Canale di rilascio da cui arrivano gli aggiornamenti firmware; cambiarlo cerca un aggiornamento
+    source:
+      _: Origine aggiornamenti personalizzata
+      help: Repository GitHub (proprietario/nome) di cui si installa la versione più recente, oppure l'indirizzo di un manifest.json
   title: Aggiornamento software
   unreachable: Impossibile raggiungere il server degli aggiornamenti
   versions:

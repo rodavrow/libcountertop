@@ -2,13 +2,31 @@ package cast
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
+	"slices"
 	"strings"
 )
 
 const NSSetup = "urn:x-cast:com.google.cast.setup"
 
-const TypeEurekaInfo = "eureka_info"
+const (
+	TypeEurekaInfo  = "eureka_info"
+	TypeAppDeviceID = "get_app_device_id"
+	TypeOffer       = "offer"
+)
+
+// The Google Home app asks for its app-device id under this app id.
+const HomeApp = "E8C28D3C"
+
+var ErrUnknownApp = errors.New("cast: no app-device id for this app")
+
+type AppDevice struct {
+	ID          string `json:"app_device_id"`
+	Certificate string `json:"certificate"`
+	SignedData  string `json:"signed_data"`
+}
 
 // What a stock Lenovo Smart Display 10 on 1.56.285116 reports.
 const (
@@ -40,8 +58,54 @@ type Eureka struct {
 	DeviceInfo DeviceInfo `json:"device_info"`
 	BuildInfo  BuildInfo  `json:"build_info"`
 	Multizone  Multizone  `json:"multizone"`
+	Net        Net        `json:"net"`
+	Setup      Setup      `json:"setup"`
+	Settings   Settings   `json:"settings"`
+	Sign       *Sign      `json:"sign,omitempty"`
 }
 
+type Net struct {
+	Ethernet bool   `json:"ethernet_connected"`
+	IP       string `json:"ip_address,omitempty"`
+	Online   bool   `json:"online"`
+}
+
+type Setup struct {
+	SetupState  int        `json:"setup_state"`
+	TOSAccepted bool       `json:"tos_accepted"`
+	Stats       SetupStats `json:"stats"`
+}
+
+type SetupStats struct {
+	CheckConnectivity int `json:"num_check_connectivity"`
+	InitialEurekaInfo int `json:"num_initial_eureka_info"`
+	ObtainIP          int `json:"num_obtain_ip"`
+}
+
+type Settings struct {
+	ControlNotifications int    `json:"control_notifications"`
+	Locale               string `json:"locale"`
+	NetworkStandby       int    `json:"network_standby"`
+	TimeFormat           int    `json:"time_format"`
+	Timezone             string `json:"timezone,omitempty"`
+	WakeOnCast           int    `json:"wake_on_cast"`
+}
+
+type Sign struct {
+	Certificate       string   `json:"certificate"`
+	IntermediateCerts []string `json:"intermediate_certs"`
+	Nonce             string   `json:"nonce"`
+	SignedData        string   `json:"signed_data"`
+	SignedData2       string   `json:"signed_data2"`
+}
+
+// Stock devices sign this text with the device key: signed_data over SHA-1, signed_data2 over SHA-256.
+func (e Eureka) SignedText(nonce string) string {
+	d := e.DeviceInfo
+	return strings.Join([]string{e.Name, d.UDN, d.HotspotBSSID, d.PublicKey, nonce}, ",")
+}
+
+// The Google Home app rejects a nonce that is not 16 characters.
 type OptIn struct {
 	Crash    bool `json:"crash"`
 	Opencast bool `json:"opencast"`
@@ -54,12 +118,18 @@ type DeviceInfo struct {
 	ModelName     string       `json:"model_name"`
 	ProductName   string       `json:"product_name"`
 	UDN           string       `json:"ssdp_udn"`
+	HotspotBSSID  string       `json:"hotspot_bssid,omitempty"`
+	PublicKey     string       `json:"public_key,omitempty"`
+	Environment   string       `json:"environment"`
+	Uptime        float64      `json:"uptime"`
 	Capabilities  Capabilities `json:"capabilities"`
 }
 
 type Capabilities struct {
-	DisplaySupported   bool `json:"display_supported"`
-	MultizoneSupported bool `json:"multizone_supported"`
+	CloudGroupsSupported        bool `json:"cloud_groups_supported"`
+	DisplaySupported            bool `json:"display_supported"`
+	MultizoneSupported          bool `json:"multizone_supported"`
+	SetGroupAudioDelaySupported bool `json:"set_group_audio_delay_supported"`
 }
 
 type BuildInfo struct {
@@ -69,17 +139,17 @@ type BuildInfo struct {
 }
 
 type Multizone struct {
-	AudioOutputDelay     float64 `json:"audio_output_delay"`
-	AudioOutputDelayHDMI float64 `json:"audio_output_delay_hdmi"`
-	AudioOutputDelayOEM  float64 `json:"audio_output_delay_oem"`
-	AuxInGroup           string  `json:"aux_in_group"`
-	DynamicGroups        []any   `json:"dynamic_groups"`
-	Groups               []any   `json:"groups"`
-	MultichannelStatus   int     `json:"multichannel_status"`
+	AudioOutputDelay     float64          `json:"audio_output_delay"`
+	AudioOutputDelayHDMI float64          `json:"audio_output_delay_hdmi"`
+	AudioOutputDelayOEM  float64          `json:"audio_output_delay_oem"`
+	AuxInGroup           string           `json:"aux_in_group"`
+	DynamicGroups        []any            `json:"dynamic_groups"`
+	Groups               []MultizoneGroup `json:"groups"`
+	MultichannelStatus   int              `json:"multichannel_status"`
 }
 
 // A stock device returns these only when asked for by path.
-var groups = []string{"device_info", "build_info", "multizone"}
+var groups = []string{"device_info", "build_info", "multizone", "net", "setup", "settings", "sign"}
 
 func NewEureka(d Device, manufacturer, system string) Eureka {
 	return Eureka{
@@ -98,15 +168,35 @@ func NewEureka(d Device, manufacturer, system string) Eureka {
 			ModelName:     d.Model,
 			ProductName:   d.Model,
 			UDN:           d.UDN(),
-			Capabilities:  Capabilities{DisplaySupported: d.Profile.Display},
+			Environment:   "home",
+			Capabilities: Capabilities{
+				CloudGroupsSupported:        true,
+				DisplaySupported:            d.Profile.Display,
+				MultizoneSupported:          true,
+				SetGroupAudioDelaySupported: true,
+			},
 		},
 		BuildInfo: BuildInfo{
 			BuildType:         BuildType,
 			CastBuildRevision: CastBuild,
 			SystemBuildNumber: system,
 		},
-		Multizone: Multizone{DynamicGroups: []any{}, Groups: []any{}},
+		Multizone: Multizone{DynamicGroups: []any{}, Groups: []MultizoneGroup{}},
+		Net:       Net{Online: true},
+		Setup:     Setup{SetupState: SetupDone, TOSAccepted: true},
+		Settings: Settings{
+			ControlNotifications: 1,
+			Locale:               "en-US",
+			TimeFormat:           1,
+			WakeOnCast:           1,
+		},
 	}
+}
+
+func (e *Eureka) Place(ip, timezone string, uptime float64) {
+	e.IP, e.Net.IP = ip, ip
+	e.Timezone, e.Settings.Timezone = timezone, timezone
+	e.Uptime, e.DeviceInfo.Uptime = uptime, uptime
 }
 
 func (e Eureka) Select(params []string) map[string]any {
@@ -126,6 +216,19 @@ func (e Eureka) Select(params []string) map[string]any {
 		copyPath(all, out, strings.Split(p, "."))
 	}
 	return out
+}
+
+func (e Eureka) Answer(params []string, sign func(*Eureka) error) map[string]any {
+	asked := slices.ContainsFunc(params, func(p string) bool {
+		return p == "sign" || strings.HasPrefix(p, "sign.")
+	})
+	if asked && sign != nil {
+		signed := e
+		if sign(&signed) == nil {
+			e = signed
+		}
+	}
+	return e.Select(params)
 }
 
 func copyPath(from, to map[string]any, path []string) {
@@ -177,7 +280,7 @@ type setupResponse struct {
 	RequestID      int    `json:"request_id"`
 	ResponseCode   int    `json:"response_code"`
 	ResponseString string `json:"response_string"`
-	Data           any    `json:"data"`
+	Data           any    `json:"data,omitempty"`
 }
 
 func params(data json.RawMessage) []string {
@@ -204,22 +307,47 @@ func (r *Receiver) setup(m Message) ([]Message, error) {
 	if r.Setup != nil {
 		r.Setup(req.Type, req.Data)
 	}
-	if req.Type != TypeEurekaInfo {
-		if r.Unspoken != nil {
-			r.Unspoken(m.Namespace, req.Type)
+	switch {
+	case req.Type == TypeEurekaInfo:
+		var data any = struct{}{}
+		if r.Eureka != nil {
+			data = r.Eureka().Answer(params(req.Data), r.Sign)
 		}
-		return nil, nil
+		return setupReply(m, req, data)
+	case req.Type == TypeAppDeviceID && r.AppDevice != nil:
+		var ask struct {
+			AppID string `json:"app_id"`
+		}
+		if err := json.Unmarshal(req.Data, &ask); err != nil {
+			return nil, fmt.Errorf("cast: a get_app_device_id request: %w", err)
+		}
+		d, err := r.AppDevice(ask.AppID)
+		if err != nil {
+			return nil, nil
+		}
+		return setupReply(m, req, d)
+	case req.Type == TypeOffer:
+		return setupAnswer(m, req, http.StatusNotFound, nil)
+	case req.Type == TypeJoinGroup && r.JoinGroup != nil,
+		(req.Type == TypeLeaveGroup || req.Type == TypeDisbandGroup) && r.LeaveGroup != nil:
+		return r.multizone(m, req)
 	}
+	if r.Unspoken != nil {
+		r.Unspoken(m.Namespace, req.Type)
+	}
+	return nil, nil
+}
 
-	var data any = struct{}{}
-	if r.Eureka != nil {
-		data = r.Eureka().Select(params(req.Data))
-	}
+func setupReply(m Message, req setupRequest, data any) ([]Message, error) {
+	return setupAnswer(m, req, http.StatusOK, data)
+}
+
+func setupAnswer(m Message, req setupRequest, status int, data any) ([]Message, error) {
 	body, err := json.Marshal(setupResponse{
-		Type:           TypeEurekaInfo,
+		Type:           req.Type,
 		RequestID:      req.RequestID,
-		ResponseCode:   200,
-		ResponseString: "OK",
+		ResponseCode:   status,
+		ResponseString: http.StatusText(status),
 		Data:           data,
 	})
 	if err != nil {

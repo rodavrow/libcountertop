@@ -136,10 +136,33 @@ func (b *bridge) serve(w http.ResponseWriter, req *http.Request) {
 
 func (b *bridge) failed(err error) {
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		b.tell(b.at("ended"))
+		b.finished()
 		return
 	}
 	b.tell(report{Event: "error", Message: err.Error()})
+}
+
+func (b *bridge) finished() { b.tell(b.at("ended")) }
+
+func (b *bridge) drained() {
+	b.mu.Lock()
+	load := b.loads
+	b.mu.Unlock()
+	for {
+		b.mu.Lock()
+		current, playing := b.loads == load, b.playing
+		b.mu.Unlock()
+		if !current {
+			return
+		}
+		if b.r.player.Behind() == 0 {
+			if playing {
+				b.finished()
+			}
+			return
+		}
+		time.Sleep(openCheck)
+	}
 }
 
 func (b *bridge) handle(o order, payload []byte) {
@@ -298,7 +321,13 @@ func (b *bridge) fed(o order, payload []byte) bool {
 		} else {
 			ranges, err = f.Remove(o.Lane, seconds(o.Start), seconds(o.Until))
 		}
-		r := report{Event: "done", Lane: o.Lane, Seq: o.Seq, Buffered: [][2]float64{}}
+		r := report{
+			Event:    "done",
+			Lane:     o.Lane,
+			Seq:      o.Seq,
+			Buffered: [][2]float64{},
+			Duration: f.Length().Seconds(),
+		}
 		for _, rg := range ranges {
 			r.Buffered = append(r.Buffered, [2]float64{rg.Start.Seconds(), rg.End.Seconds()})
 		}
@@ -316,6 +345,8 @@ func (b *bridge) fed(o order, payload []byte) bool {
 			len(payload),
 			"ranges",
 			r.Buffered,
+			"length",
+			r.Duration,
 		)
 		b.tell(r)
 		if boxes := f.InitData(o.Lane); len(boxes) > 0 {

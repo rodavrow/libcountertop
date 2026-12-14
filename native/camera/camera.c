@@ -74,6 +74,7 @@ typedef struct {
 	void *cam;
 	cam2 *c2;
 	int recording;
+	int resting;
 	uint32_t w, h;
 	uint32_t profile;
 	int still;
@@ -498,16 +499,25 @@ static int64_t now_ms(void) {
 	return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-static int idle(int conn, session *s, uint64_t *frames) {
+static int idle(int conn, session *s, uint64_t *frames, int resting) {
 	for (int i = 0; i < 2; i++)
 		if (s->codec[i] && drain(conn, s, i, 0, frames)) return 1;
 	struct pollfd p[2] = {{.fd = conn, .events = POLLIN}, {.fd = turn_fd(s->turn), .events = POLLIN}};
-	int r = poll(p, 2, STALL_MS);
-	if (r == 0) {
+	int r = poll(p, resting ? 1 : 2, STALL_MS);
+	if (r == 0 && !resting) {
 		logw("no camera frame in %d ms", STALL_MS);
 		return 1;
 	}
 	return 0;
+}
+
+static int rest(session *s, int resting) {
+	if (s->c2) return cam2_rest(s->c2, resting);
+	if (s->resting == resting) return 0;
+	s->resting = resting;
+	if (resting) cam_stop(s->cam);
+	else if (cam_start(s->cam) != 0) logw("startPreview after resting");
+	return 1;
 }
 
 static void stream(int conn, session *s) {
@@ -515,11 +525,26 @@ static void stream(int conn, session *s) {
 	int64_t wait = s->codec[SUB] ? 10000 : 100000;
 	if (s->turn) wait = 5000;
 	int64_t last = now_ms();
+	int stale = 0;
 	while (!gone(conn, s)) {
 		if (s->turn) {
-			if (!s->want && idle(conn, s, frames)) break;
+			int resting = (s->c2 || (s->cam && !s->recording)) && !s->want && !s->still;
+			if (rest(s, resting)) {
+				logi("camera %s", resting ? "rests" : "resumes");
+				if (!resting) {
+					last = now_ms();
+					stale = 1;
+				}
+			}
+			if (!s->want && idle(conn, s, frames, resting)) break;
+			if (resting) continue;
 			unsigned char *still = NULL;
-			int got = turn_frame(s->turn, s->still ? &still : NULL, s->want);
+			int got = turn_frame(s->turn, s->still && !stale ? &still : NULL, stale ? 0 : s->want);
+			if (got && stale) {
+				stale = 0;
+				last = now_ms();
+				continue;
+			}
 			if (got) last = now_ms();
 			else if (now_ms() - last > STALL_MS) {
 				logw("no camera frame in %d ms", STALL_MS);

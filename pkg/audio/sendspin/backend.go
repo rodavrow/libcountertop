@@ -4,14 +4,15 @@ import (
 	"time"
 
 	"github.com/Sendspin/sendspin-go/pkg/protocol"
+	ssync "github.com/Sendspin/sendspin-go/pkg/sync"
 
 	"github.com/ygelfand/libcountertop/pkg/audio/background"
-	"github.com/ygelfand/libcountertop/pkg/audio/volume"
+	"github.com/ygelfand/libcountertop/pkg/audio/timed"
 )
 
-const Rate = 48000
-const Channels = 2
-const Bits = 16
+const Rate = timed.Rate
+const Channels = timed.Channels
+const Bits = timed.Bits
 const StateOff = "off"
 const StateWaiting = "waiting"
 const StateJoined = "joined"
@@ -24,19 +25,28 @@ const Domain = "local."
 const Path = "/sendspin"
 const path = Path
 
-type Renderer interface{ Render(at uint64, out []int16) }
-type Producer = background.Producer
-type Sink interface {
-	Attach(Renderer)
-	FrameAt(time.Time) uint64
+type (
+	Renderer = timed.Renderer
+	Producer = background.Producer
+	Sink     = timed.Sink
+	Controls = timed.Controls
+	Output   = timed.Output
+)
+
+func NewOutput(p Sink, controls ...Controls) *Output {
+	return timed.NewOutput("sendspin", p, controls...)
 }
+
+type serverClock struct{ c *ssync.ClockSync }
+
+func (s serverClock) Local(server int64) time.Time { return s.c.ServerToLocalTime(server) }
+func (s serverClock) Now() int64                   { return s.c.ServerMicrosNow() }
+
+func (s serverClock) Synced() bool { return s.c.CheckQuality() != ssync.QualityLost }
+
 type Arbitration interface {
 	Took(Producer)
 	Gave(Producer)
-}
-type Controls struct {
-	Volume volume.Channel
-	Media  interface{ Mute(bool) }
 }
 type Identity struct {
 	ID, Model, Manufacturer, Version string

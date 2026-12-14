@@ -2,11 +2,13 @@ package urlplayer
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"mime"
 	"slices"
 	"strings"
@@ -70,6 +72,7 @@ type lane struct {
 	sealed  bool
 	fresh   [][]byte
 	mp4     *fmp4.InitTrack
+	length  time.Duration
 	webm    *webm.Reader
 	inited  bool
 	video   bool
@@ -128,6 +131,16 @@ func (f *Feed) Duration() time.Duration {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.duration
+}
+
+func (f *Feed) Length() time.Duration {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var most time.Duration
+	for _, l := range f.lanes {
+		most = max(most, l.length)
+	}
+	return most
 }
 
 func (f *Feed) Protect(open func(ctx context.Context) (Keys, error)) {
@@ -461,6 +474,68 @@ func (l *lane) parse(offset time.Duration) error {
 	}
 }
 
+func movieLength(moov []byte) time.Duration {
+	var scale uint32
+	var movie, fragments uint64
+	for b := boxBody(moov); ; {
+		n, kind, ok := box(b)
+		if !ok {
+			break
+		}
+		switch body := boxBody(b[:n]); kind {
+		case "mvhd":
+			scale, movie = mvhd(body)
+		case "mvex":
+			for inner := body; ; {
+				m, k, ok := box(inner)
+				if !ok {
+					break
+				}
+				if k == "mehd" {
+					fragments = fullBoxNumber(boxBody(inner[:m]))
+				}
+				inner = inner[m:]
+			}
+		}
+		b = b[n:]
+	}
+	d := cmp.Or(fragments, movie)
+	if scale == 0 || d == 0 || d == math.MaxUint32 || d == math.MaxUint64 {
+		return 0
+	}
+	return time.Duration(float64(d) / float64(scale) * float64(time.Second))
+}
+
+func mvhd(b []byte) (uint32, uint64) {
+	switch {
+	case len(b) >= 32 && b[0] == 1:
+		return binary.BigEndian.Uint32(b[20:]), binary.BigEndian.Uint64(b[24:])
+	case len(b) >= 20 && b[0] == 0:
+		return binary.BigEndian.Uint32(b[12:]), uint64(binary.BigEndian.Uint32(b[16:]))
+	}
+	return 0, 0
+}
+
+func fullBoxNumber(b []byte) uint64 {
+	switch {
+	case len(b) >= 12 && b[0] == 1:
+		return binary.BigEndian.Uint64(b[4:])
+	case len(b) >= 8 && b[0] == 0:
+		return uint64(binary.BigEndian.Uint32(b[4:]))
+	}
+	return 0
+}
+
+func boxBody(b []byte) []byte {
+	if len(b) >= 16 && binary.BigEndian.Uint32(b) == 1 {
+		return b[16:]
+	}
+	if len(b) < 8 {
+		return nil
+	}
+	return b[8:]
+}
+
 func box(b []byte) (int, string, bool) {
 	if len(b) < 8 {
 		return 0, "", false
@@ -479,6 +554,7 @@ func box(b []byte) (int, string, bool) {
 }
 
 func (l *lane) init(moov []byte) error {
+	l.length = movieLength(moov)
 	whole := append(slices.Clone(l.ftyp), moov...)
 	if t, err := cenc.ParseInit(whole); err == nil {
 		l.cenc = &t

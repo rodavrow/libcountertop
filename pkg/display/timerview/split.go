@@ -275,3 +275,20 @@ func (v *View) roundKey(id, glyph string, side float32, do func()) gogui.View {
 		Content: []gogui.View{gogui.Label(glyph, st)},
 	}, widgets.Color(pal.Text), func(gogui.EventCtx) { do() })
 }
+
+// Keys a running timer offers beside its dial.
+const (
+	KeyCancel = opCancel
+	KeyPause  = opPause
+)
+
+// Dial is a timer's countdown ring, drawn as the overlay draws it.
+func (v *View) Dial(w *gogui.Window, e timer.Entry, side float32, id string) gogui.View {
+	card := timer.Card{Showing: true, Ringing: e.Done, Name: e.Name, Left: e.Left, Of: e.Of}
+	return v.dialAs(w, card, side, id, dialNote(e))
+}
+
+// Key is a timer's round key: cancel, or pause that turns into resume.
+func (v *View) Key(e timer.Entry, op, id string, side float32) gogui.View {
+	return v.roundKey(id, keyGlyph(e, op), side, v.press(e, op))
+}

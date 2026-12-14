@@ -58,12 +58,19 @@ type Player struct {
 }
 
 type Status struct {
-	At      time.Duration
-	Playing bool
-	Length  time.Duration
-	Live    bool
-	Break   *nowplaying.Break
-	Breaks  []time.Duration
+	At          time.Duration
+	Playing     bool
+	Length      time.Duration
+	Live        bool
+	Break       *nowplaying.Break
+	Breaks      []time.Duration
+	HasNext     bool
+	HasPrevious bool
+}
+
+type Queue interface {
+	Next() error
+	Previous() error
 }
 
 type followed struct {
@@ -378,6 +385,16 @@ func (p *Player) Elapsed() time.Duration {
 	}
 	at, _ := p.o.Output.Position(t)
 	return at
+}
+
+func (p *Player) Behind() time.Duration {
+	p.mu.Lock()
+	t := p.cur
+	p.mu.Unlock()
+	if t == nil {
+		return 0
+	}
+	return p.o.Output.Behind(t)
 }
 
 type Shown struct {

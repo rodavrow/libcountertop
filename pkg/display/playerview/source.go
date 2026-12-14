@@ -37,13 +37,11 @@ func (p *Renderer) badge(w *gogui.Window, now nowplaying.Now, l look, room float
 		VAlign:  gogui.VAlignMiddle,
 		Spacing: gogui.SpacingMedium,
 	}
-	if p.options.Player.From() != nowplaying.FromBluetooth {
-		cfg.Content = content
-		return gogui.Row(cfg)
-	}
-
 	name := p.options.Player.Named()
 	picker := p.options.BluetoothSources
+	if p.options.Player.From() != nowplaying.FromBluetooth {
+		picker = nil
+	}
 	nameRoom := room - side - gogui.CurrentTheme().Cfg.SpacingMedium
 	if picker != nil {
 		if name == "" {

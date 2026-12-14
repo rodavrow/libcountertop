@@ -11,6 +11,7 @@ import (
 	esphome "github.com/ygelfand/go-esphome-device"
 
 	"github.com/ygelfand/libcountertop/pkg/media/cast"
+	"github.com/ygelfand/libcountertop/pkg/media/castgroups"
 	"github.com/ygelfand/libcountertop/pkg/runtime/safe"
 	"github.com/ygelfand/libcountertop/pkg/runtime/startup"
 	setting "github.com/ygelfand/libcountertop/pkg/settings"
@@ -37,6 +38,8 @@ type Receiver struct {
 
 	source  *esphome.TextSensor
 	expires *esphome.Sensor
+	link    *esphome.TextSensor
+	linked  atomic.Value
 }
 
 func NewReceiver(opts ReceiverOptions) *Receiver {
@@ -65,15 +68,32 @@ func NewReceiver(opts ReceiverOptions) *Receiver {
 		},
 		DeviceClass: "timestamp",
 	}
-	for _, b := range []*esphome.Base{&r.source.Base, &r.expires.Base} {
+	r.link = &esphome.TextSensor{
+		Base: esphome.Base{
+			ObjectID: "cast_multizone_link",
+			Name:     "Cast multizone link",
+			Icon:     "mdi:link-variant",
+			Category: esphome.CategoryDiagnostic,
+		},
+	}
+	for _, b := range []*esphome.Base{&r.source.Base, &r.expires.Base, &r.link.Base} {
 		b.DeviceID = opts.DeviceID
 	}
 
 	server := opts.Server
 	server.Oracle = func() string { return r.settings.Read().Oracle }
 	server.Bundle = func() string { return r.settings.Read().Bundle }
-	server.Forecast = func() string { return r.settings.Read().Forecast }
+	signatures := cast.NewSignCache(store(server.AppDir)("forecast"))
+	server.Forecast = func() cast.Forecast {
+		c := r.settings.Read()
+		return cast.Forecast{URL: c.Forecast, Identity: c.ForecastID, Cache: signatures}
+	}
+	server.Multizone = func() bool { return r.settings.Read().Multizone }
 	server.Credentials = r.credentials
+	server.Link = func(state string) {
+		r.linked.Store(state)
+		r.link.Set(state)
+	}
 	r.server = New(server)
 	return r
 }
@@ -81,7 +101,7 @@ func NewReceiver(opts ReceiverOptions) *Receiver {
 func (r *Receiver) Name() string { return "cast receiver" }
 
 func (r *Receiver) Entities() []esphome.Entity {
-	return append(r.knobs.Entities(), r.source, r.expires)
+	return append(r.knobs.Entities(), r.source, r.expires, r.link)
 }
 
 func (r *Receiver) Settings() *Controls { return r.knobs }
@@ -98,9 +118,16 @@ func (r *Receiver) save(s Setting, v string) error {
 func (r *Receiver) apply(was, now schema.Cast) {
 	if was.Receiver != now.Receiver {
 		r.turn(now.Receiver)
+	} else if now.Receiver && was.Multizone != now.Multizone {
+		r.turn(false)
+		r.turn(true)
 	}
-	if was.Oracle != now.Oracle || was.Bundle != now.Bundle || was.Forecast != now.Forecast {
+	if was.Oracle != now.Oracle || was.Bundle != now.Bundle || was.Forecast != now.Forecast ||
+		was.ForecastID != now.ForecastID {
 		r.server.Retarget()
+	}
+	if was.Forecast != now.Forecast || was.ForecastID != now.ForecastID {
+		r.server.Reregister()
 	}
 }
 
@@ -191,6 +218,24 @@ func (r *Receiver) Close() error {
 }
 
 func (r *Receiver) SetReceiver(on bool) { r.change("receiver", setting.OnOff(on)) }
+
+func (r *Receiver) Multizone() bool { return r.settings.Read().Multizone }
+
+func (r *Receiver) SetMultizone(on bool) { r.change("multizone", setting.OnOff(on)) }
+
+// Link is the Google Home link state from the last cloud registration, or "off".
+func (r *Receiver) Link() string {
+	if s, ok := r.linked.Load().(string); ok {
+		return s
+	}
+	return "off"
+}
+
+func (r *Receiver) Groups() []castgroups.GroupState { return r.server.Groups() }
+
+func (r *Receiver) SweepGroups(ctx context.Context) bool { return r.server.SweepGroups(ctx) }
+
+func (r *Receiver) Reregister() { r.server.Reregister() }
 
 func (r *Receiver) turn(on bool) {
 	if !on {

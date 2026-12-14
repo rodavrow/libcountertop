@@ -37,6 +37,9 @@ struct cam2 {
 	ACameraCaptureSession_captureCallbacks results;
 	pthread_mutex_t mu;
 	int closing;
+	int resting;
+	char *id;
+	char *knobs;
 	int contrast, brightness;
 	int32_t vendor[2];
 	float base[3][CURVE];
@@ -164,6 +167,7 @@ static void tonemap(cam2 *c) {
 }
 
 static int repeat(cam2 *c) {
+	if (c->resting || !c->session) return 0;
 	camera_status_t st = ACameraCaptureSession_setRepeatingRequest(c->session, &c->results, 1, &c->req, NULL);
 	if (st != ACAMERA_OK) {
 		logw("camera2: repeating request: %d", st);
@@ -191,8 +195,8 @@ static int learn(cam2 *c, const ACameraMetadata *m) {
 
 static void completed(void *ctx, ACameraCaptureSession *s, ACaptureRequest *r, const ACameraMetadata *m) {
 	cam2 *c = ctx;
-	pthread_mutex_lock(&c->mu);
-	if (!c->closing && !c->basen && learn(c, m) && (c->contrast != NEUTRAL || c->brightness != NEUTRAL)) {
+	if (pthread_mutex_trylock(&c->mu) != 0) return;
+	if (!c->closing && c->req && !c->basen && learn(c, m) && (c->contrast != NEUTRAL || c->brightness != NEUTRAL)) {
 		tonemap(c);
 		repeat(c);
 	}
@@ -211,6 +215,58 @@ static void knobs(cam2 *c, const char *all) {
 	free(copy);
 }
 
+static int start(cam2 *c) {
+	camera_status_t st = ACAMERA_ERROR_UNKNOWN;
+	for (int tries = 0; tries < 5 && !c->dev; tries++) {
+		if (tries) usleep(200000);
+		st = ACameraManager_openCamera(c->mgr, c->id, &device_cb, &c->dev);
+	}
+	if (!c->dev) {
+		logw("camera2: open: %d", st);
+		return -1;
+	}
+	if ((st = ACameraDevice_createCaptureRequest(c->dev, TEMPLATE_PREVIEW, &c->req)) != ACAMERA_OK) {
+		logw("camera2: request: %d", st);
+		return -1;
+	}
+	for (int i = 0; i < c->outs; i++) {
+		if (ACaptureRequest_addTarget(c->req, c->target[i]) != ACAMERA_OK) {
+			logw("camera2: output %d", i);
+			return -1;
+		}
+	}
+	if ((st = ACameraDevice_createCaptureSession(c->dev, c->container, &session_cb, &c->session)) != ACAMERA_OK) {
+		logw("camera2: session: %d", st);
+		return -1;
+	}
+	ACameraMetadata_const_entry e;
+	if (ACaptureRequest_getConstEntry(c->req, ACAMERA_CONTROL_AE_TARGET_FPS_RANGE, &e) == ACAMERA_OK && e.count == 2) {
+		c->vendor[0] = e.data.i32[0];
+		c->vendor[1] = e.data.i32[1];
+	}
+	knobs(c, c->knobs);
+	tonemap(c);
+	return repeat(c);
+}
+
+static void stop(cam2 *c) {
+	if (c->session) {
+		ACameraCaptureSession_stopRepeating(c->session);
+		ACameraCaptureSession_close(c->session);
+		c->session = NULL;
+	}
+	if (c->req) {
+		for (int i = 0; i < c->outs; i++)
+			if (c->target[i]) ACaptureRequest_removeTarget(c->req, c->target[i]);
+		ACaptureRequest_free(c->req);
+		c->req = NULL;
+	}
+	if (c->dev) {
+		ACameraDevice_close(c->dev);
+		c->dev = NULL;
+	}
+}
+
 cam2 *cam2_open(ANativeWindow **outs, int n, const char *all) {
 	if (n > OUTS) return NULL;
 	cam2 *c = calloc(1, sizeof *c);
@@ -218,21 +274,14 @@ cam2 *cam2_open(ANativeWindow **outs, int n, const char *all) {
 	c->results.context = c;
 	c->results.onCaptureCompleted = completed;
 	pthread_mutex_init(&c->mu, NULL);
+	if (all) c->knobs = strdup(all);
 	c->mgr = ACameraManager_create();
 	ACameraIdList *ids = NULL;
 	const char *id = first_id(c->mgr, &ids);
-	camera_status_t st = ACAMERA_ERROR_UNKNOWN;
-	for (int tries = 0; id && tries < 5 && !c->dev; tries++) {
-		if (tries) usleep(200000);
-		st = ACameraManager_openCamera(c->mgr, id, &device_cb, &c->dev);
-	}
+	if (id) c->id = strdup(id);
 	if (ids) ACameraManager_deleteCameraIdList(ids);
-	if (!c->dev) {
-		logw("camera2: open: %d", st);
-		goto fail;
-	}
-	if ((st = ACameraDevice_createCaptureRequest(c->dev, TEMPLATE_PREVIEW, &c->req)) != ACAMERA_OK) {
-		logw("camera2: request: %d", st);
+	if (!c->id) {
+		logw("camera2: no camera");
 		goto fail;
 	}
 	ACaptureSessionOutputContainer_create(&c->container);
@@ -242,22 +291,15 @@ cam2 *cam2_open(ANativeWindow **outs, int n, const char *all) {
 		c->outs = i + 1;
 		if (ACaptureSessionOutput_create(outs[i], &c->out[i]) != ACAMERA_OK ||
 			ACaptureSessionOutputContainer_add(c->container, c->out[i]) != ACAMERA_OK ||
-			ACameraOutputTarget_create(outs[i], &c->target[i]) != ACAMERA_OK ||
-			ACaptureRequest_addTarget(c->req, c->target[i]) != ACAMERA_OK) {
+			ACameraOutputTarget_create(outs[i], &c->target[i]) != ACAMERA_OK) {
 			logw("camera2: output %d", i);
 			goto fail;
 		}
 	}
-	if ((st = ACameraDevice_createCaptureSession(c->dev, c->container, &session_cb, &c->session)) != ACAMERA_OK) {
-		logw("camera2: session: %d", st);
-		goto fail;
-	}
-	ACameraMetadata_const_entry e;
-	if (ACaptureRequest_getConstEntry(c->req, ACAMERA_CONTROL_AE_TARGET_FPS_RANGE, &e) == ACAMERA_OK && e.count == 2) {
-		c->vendor[0] = e.data.i32[0];
-		c->vendor[1] = e.data.i32[1];
-	}
-	if (cam2_apply(c, all) != 0) goto fail;
+	pthread_mutex_lock(&c->mu);
+	int r = start(c);
+	pthread_mutex_unlock(&c->mu);
+	if (r != 0) goto fail;
 	return c;
 fail:
 	cam2_close(c);
@@ -266,37 +308,50 @@ fail:
 
 int cam2_apply(cam2 *c, const char *all) {
 	pthread_mutex_lock(&c->mu);
-	knobs(c, all);
-	tonemap(c);
-	int r = repeat(c);
+	if (all && all != c->knobs) {
+		free(c->knobs);
+		c->knobs = strdup(all);
+	}
+	int r = 0;
+	if (c->req) {
+		knobs(c, c->knobs);
+		tonemap(c);
+		r = repeat(c);
+	}
 	pthread_mutex_unlock(&c->mu);
 	return r;
+}
+
+int cam2_rest(cam2 *c, int resting) {
+	pthread_mutex_lock(&c->mu);
+	int changed = c->resting != resting;
+	if (changed) {
+		c->resting = resting;
+		if (resting) stop(c);
+		else start(c);
+	}
+	pthread_mutex_unlock(&c->mu);
+	return changed;
 }
 
 void cam2_close(cam2 *c) {
 	if (!c) return;
 	pthread_mutex_lock(&c->mu);
 	c->closing = 1;
+	stop(c);
 	pthread_mutex_unlock(&c->mu);
-	if (c->session) {
-		ACameraCaptureSession_stopRepeating(c->session);
-		ACameraCaptureSession_close(c->session);
-	}
-	if (c->dev) ACameraDevice_close(c->dev);
 	for (int i = 0; i < c->outs; i++) {
-		if (c->target[i]) {
-			if (c->req) ACaptureRequest_removeTarget(c->req, c->target[i]);
-			ACameraOutputTarget_free(c->target[i]);
-		}
+		if (c->target[i]) ACameraOutputTarget_free(c->target[i]);
 		if (c->out[i]) {
 			if (c->container) ACaptureSessionOutputContainer_remove(c->container, c->out[i]);
 			ACaptureSessionOutput_free(c->out[i]);
 		}
 		if (c->win[i]) ANativeWindow_release(c->win[i]);
 	}
-	if (c->req) ACaptureRequest_free(c->req);
 	if (c->container) ACaptureSessionOutputContainer_free(c->container);
 	if (c->mgr) ACameraManager_delete(c->mgr);
+	free(c->id);
+	free(c->knobs);
 	pthread_mutex_destroy(&c->mu);
 	free(c);
 }

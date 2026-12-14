@@ -398,6 +398,10 @@ func (w UpdateWriter) LastVersion(v string) error {
 	return w.s.Update(func(c *Update) { c.LastVersion = v })
 }
 
+func (w UpdateWriter) Source(v string) error {
+	return w.s.Update(func(c *Update) { c.Source = v })
+}
+
 type VisualWriter struct{ s storage.Section[Visual] }
 
 func NewVisualWriter(s storage.Section[Visual]) VisualWriter { return VisualWriter{s: s} }

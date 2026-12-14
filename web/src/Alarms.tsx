@@ -21,6 +21,7 @@ import {
 import { IconAlarm, IconBellRinging, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { api, SignedOut, type Alarm, type Alarms as State } from "./api";
 import { notifications } from "./notify";
+import { SoundButtons } from "./SoundButtons";
 
 const week = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const dayNames: Record<string, string> = {
@@ -73,7 +74,7 @@ function when(at: string): string {
   return `${day} at ${clock(d)}`;
 }
 
-export function Alarms({ onSignedOut }: { onSignedOut: (e: unknown) => void }) {
+export function Alarms({ onSignedOut, tones }: { onSignedOut: (e: unknown) => void; tones?: boolean }) {
   const [state, setState] = useState<State>();
   const [editing, setEditing] = useState<Alarm>();
   const [removing, setRemoving] = useState<Alarm>();
@@ -195,6 +196,7 @@ export function Alarms({ onSignedOut }: { onSignedOut: (e: unknown) => void }) {
         <Editor
           alarm={editing}
           limits={state}
+          tones={tones}
           onClose={() => setEditing(undefined)}
           onSave={(a) => run(api.saveAlarm(a).then(() => setEditing(undefined)))}
         />
@@ -220,9 +222,15 @@ export function Alarms({ onSignedOut }: { onSignedOut: (e: unknown) => void }) {
   );
 }
 
-type EditorProps = { alarm: Alarm; limits: State; onClose: () => void; onSave: (a: Alarm) => void };
+type EditorProps = {
+  alarm: Alarm;
+  limits: State;
+  tones?: boolean;
+  onClose: () => void;
+  onSave: (a: Alarm) => void;
+};
 
-function Editor({ alarm, limits, onClose, onSave }: EditorProps) {
+function Editor({ alarm, limits, tones, onClose, onSave }: EditorProps) {
   const [a, setA] = useState(alarm);
   const set = <K extends keyof Alarm>(k: K, v: Alarm[K]) => setA((x) => ({ ...x, [k]: v }));
   const sounds = limits.sounds ?? [];
@@ -256,14 +264,18 @@ function Editor({ alarm, limits, onClose, onSave }: EditorProps) {
             {repeats(a.days)}
           </Text>
         </Stack>
-        <Select
-          label="Sound"
-          data={sounds}
-          value={a.sound}
-          onChange={(v) => v && set("sound", v)}
-          allowDeselect={false}
-          comboboxProps={{ withinPortal: true }}
-        />
+        <Group gap={6} align="flex-end" wrap="nowrap">
+          <Select
+            label="Sound"
+            data={sounds}
+            value={a.sound}
+            onChange={(v) => v && set("sound", v)}
+            allowDeselect={false}
+            comboboxProps={{ withinPortal: true }}
+            style={{ flex: 1 }}
+          />
+          {tones && <SoundButtons src={api.toneURL(a.sound)} device={() => api.playTone(a.sound)} />}
+        </Group>
         <Stack gap={6}>
           <Text size="sm" fw={500}>
             Volume

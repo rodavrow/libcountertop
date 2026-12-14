@@ -5,9 +5,12 @@ import "encoding/json"
 type Cast struct {
 	Receiver bool `json:"receiver"`
 
-	Oracle   string `json:"oracle,omitempty"`
-	Bundle   string `json:"bundle,omitempty"`
-	Forecast string `json:"forecast,omitempty"`
+	Oracle     string `json:"oracle,omitempty"`
+	Bundle     string `json:"bundle,omitempty"`
+	Forecast   string `json:"forecast,omitempty"`
+	ForecastID string `json:"forecastId,omitempty"`
+
+	Multizone bool `json:"multizone,omitempty"`
 
 	YouTube YouTube `json:"youtube,omitzero"`
 }

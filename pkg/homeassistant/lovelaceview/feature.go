@@ -61,14 +61,16 @@ func New(o FeatureOptions) *Feature {
 		Save:  f.store,
 	}
 	f.Home = NewView(Options{
-		Name:   "home",
-		Engine: o.Engine,
-		Path:   func() string { c := o.Settings.Read(); return path(c.Dashboard, c.View) },
-		Scale:  func() int { return o.Settings.Read().Scale },
-		Theme:  func() string { return string(o.Settings.Read().Theme) },
-		Token:  f.token,
-		Hint:   f.hint,
-		Redraw: o.Redraw,
+		Name:    "home",
+		Engine:  o.Engine,
+		Path:    func() string { c := o.Settings.Read(); return path(c.Dashboard, c.View) },
+		Scale:   func() int { return o.Settings.Read().Scale },
+		Theme:   func() string { return string(o.Settings.Read().Theme) },
+		Header:  func() bool { return o.Settings.Read().Header },
+		Sidebar: func() bool { return o.Settings.Read().Sidebar },
+		Token:   f.token,
+		Hint:    f.hint,
+		Redraw:  o.Redraw,
 	})
 	f.Saver = NewView(Options{
 		Name:   "saver",
@@ -159,13 +161,17 @@ func (f *Feature) Rest() *View {
 	c := f.o.Settings.Read()
 	if f.Home.On() && path(c.Dashboard, c.View) == path(c.SaverDashboard, c.SaverView) {
 		f.Saver.Set(false)
+		f.Home.Resting(true)
 		return f.Home
 	}
 	f.Saver.Set(true)
 	return f.Saver
 }
 
-func (f *Feature) Wake() { f.Saver.Set(false) }
+func (f *Feature) Wake() {
+	f.Saver.Set(false)
+	f.Home.Resting(false)
+}
 
 func (f *Feature) Ready() bool { return f.o.Controller.Speaks(homeassistant.DashboardProtocol) }
 
@@ -272,6 +278,9 @@ func (f *Feature) store(s Setting, v string) error {
 	if err == nil && s.Name == "scale" {
 		f.Home.Rescale()
 	}
+	if err == nil && (s.Name == "header" || s.Name == "sidebar") {
+		f.Home.Restart()
+	}
 	if err == nil && s.Name == "saver_scale" {
 		f.Saver.Rescale()
 	}
@@ -364,6 +373,14 @@ func (f *Feature) table() *setting.Table[schema.Lovelace] {
 			func(c *schema.Lovelace) *schema.LovelaceView { return &c.View },
 		),
 		scaleRow("scale", "mdi:magnify-scan", func(c *schema.Lovelace) *int { return &c.Scale }),
+		setting.Flag(
+			Setting{Name: "header", Group: Group, Icon: "mdi:page-layout-header"},
+			func(c *schema.Lovelace) *bool { return &c.Header },
+		),
+		setting.Flag(
+			Setting{Name: "sidebar", Group: Group, Icon: "mdi:page-layout-sidebar-left"},
+			func(c *schema.Lovelace) *bool { return &c.Sidebar },
+		),
 		setting.Pick(
 			Setting{
 				Name:  "saver_dashboard",

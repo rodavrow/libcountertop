@@ -31,7 +31,6 @@ type PlayerOptions struct {
 	Skips    func(ctx context.Context, id string) []sponsorblock.Segment
 	Related  func(ctx context.Context, id string) []Video
 	Autoplay func() bool
-	Label    string
 	Logo     string
 	Changed  func()
 }
@@ -406,7 +405,7 @@ func (s *source) Showing() playback.Showing {
 	return sh
 }
 
-func (s *source) Label() string { return s.p.o.Label }
+func (s *source) Label() string { return "" }
 
 func (s *source) Kind() nowplaying.Kind { return nowplaying.FromApp }
 

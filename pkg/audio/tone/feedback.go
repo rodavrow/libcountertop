@@ -175,6 +175,12 @@ func (f *Feedback) selected(s schema.Stream, c, fallback schema.Chime) {
 	}
 }
 func (f *Feedback) playSelected(s schema.Stream, c, fallback schema.Chime) {
+	if snd := f.resolve(c, fallback); !snd.Empty() {
+		f.player.Sound(s, Level, snd)
+	}
+}
+
+func (f *Feedback) resolve(c, fallback schema.Chime) Sound {
 	if c == "" {
 		c = fallback
 	}
@@ -184,9 +190,7 @@ func (f *Feedback) playSelected(s schema.Stream, c, fallback schema.Chime) {
 	} else if _, custom := c.Custom(); custom {
 		snd = Sound{Notes: Wake(fallback)}
 	}
-	if !snd.Empty() {
-		f.player.Sound(s, Level, snd)
-	}
+	return snd
 }
 func (f *Feedback) Sound(notes []Note) { f.Play(schema.StreamFeedback, notes) }
 func (f *Feedback) Play(s schema.Stream, notes []Note) {
@@ -197,15 +201,18 @@ func (f *Feedback) Play(s schema.Stream, notes []Note) {
 
 // PreviewSetting plays a feedback selection independently of the master switch.
 func (f *Feedback) PreviewSetting(name string) {
+	if snd, ok := f.SettingSound(name); ok && !snd.Empty() {
+		f.player.Sound(schema.StreamFeedback, Level, snd)
+	}
+}
+
+// SettingSound is the sound a feedback setting picks now; false for no such setting.
+func (f *Feedback) SettingSound(name string) (Sound, bool) {
 	row, ok := f.Table.Find(name)
 	if !ok {
-		return
+		return Sound{}, false
 	}
 	at := f.Read()
 	defaults := schema.DefaultFeedback()
-	f.playSelected(
-		schema.StreamFeedback,
-		schema.Chime(row.Read(&at)),
-		schema.Chime(row.Read(&defaults)),
-	)
+	return f.resolve(schema.Chime(row.Read(&at)), schema.Chime(row.Read(&defaults))), true
 }

@@ -34,17 +34,17 @@ int drm_open(uint32_t id, const uint8_t uuid[16], int privacy, const uint8_t *ce
 	const char *level = NULL;
 	if (AMediaDrm_getPropertyString(d, "securityLevel", &level) == AMEDIA_OK && level && !strcmp(level, "L3"))
 		AMediaDrm_setPropertyString(d, "securityLevel", "L3");
+	if (privacy) {
+		AMediaDrm_setPropertyString(d, "privacyMode", "enable");
+		if (cert_len && AMediaDrm_setPropertyByteArray(d, "serviceCertificate", cert, cert_len) != AMEDIA_OK)
+			logw("drm %u: the service certificate was refused", id);
+	}
 	AMediaDrmSessionId sid;
 	media_status_t st = AMediaDrm_openSession(d, &sid);
 	if (st != AMEDIA_OK) {
 		logw("drm %u: open session %d", id, st);
 		AMediaDrm_release(d);
 		return ERR_DRM;
-	}
-	if (privacy) {
-		AMediaDrm_setPropertyString(d, "privacyMode", "enable");
-		if (cert_len && AMediaDrm_setPropertyByteArray(d, "serviceCertificate", cert, cert_len) != AMEDIA_OK)
-			logw("drm %u: the service certificate was refused", id);
 	}
 	memset(s, 0, sizeof *s);
 	s->used = 1;

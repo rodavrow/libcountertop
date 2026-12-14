@@ -22,6 +22,7 @@ func FeaturesPage(read func() []Feature, push func(shell.View)) *shell.Page {
 		order := map[string]int{
 			"features.sendspin":  1,
 			"features.cast":      2,
+			"features.groups":    2,
 			"features.airplay":   3,
 			"call.settings":      4,
 			"features.proxy":     5,

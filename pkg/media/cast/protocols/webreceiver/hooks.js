@@ -404,6 +404,14 @@
         this.ms.endOfStream("decode");
         return;
       }
+      if (Number.isNaN(this.ms.dur)) {
+        if (r.duration > 0) {
+          this.ms.duration = r.duration;
+        } else {
+          this.ms.dur = Infinity;
+          if (this.ms.el) fire(this.ms.el, "durationchange");
+        }
+      }
       this.emit("update");
       this.emit("updateend");
     }
@@ -443,7 +451,11 @@
     endOfStream(err) {
       if (this.readyState !== "open") return;
       this.readyState = "ended";
-      if (!err) order({ op: "end" });
+      if (!err) {
+        const last = Math.max(0, ...this.list.flatMap((b) => b.ranges.map((r) => r[1])));
+        if (last > 0 && last !== this.dur) this.duration = last;
+        order({ op: "end" });
+      }
       this.emit("sourceended");
     }
     setLiveSeekableRange(start, end) {

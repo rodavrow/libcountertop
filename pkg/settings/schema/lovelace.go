@@ -7,6 +7,8 @@ type Lovelace struct {
 	Dashboard      LovelaceDashboard `json:"dashboard"`
 	View           LovelaceView      `json:"view"`
 	Scale          int               `json:"scale"`
+	Header         bool              `json:"header,omitempty"`
+	Sidebar        bool              `json:"sidebar,omitempty"`
 	SaverDashboard LovelaceDashboard `json:"saver_dashboard"`
 	SaverView      LovelaceView      `json:"saver_view"`
 	SaverScale     int               `json:"saver_scale"`

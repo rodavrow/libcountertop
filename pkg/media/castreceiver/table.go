@@ -70,5 +70,16 @@ func rows(table func() *Table) []Setting {
 		url("oracle", "cast_oracle", func(c *schema.Cast) *string { return &c.Oracle }),
 		url("bundle", "cast_bundle", func(c *schema.Cast) *string { return &c.Bundle }),
 		url("forecast", "cast_forecast", func(c *schema.Cast) *string { return &c.Forecast }),
+		url(
+			"forecast_id",
+			"cast_forecast_id",
+			func(c *schema.Cast) *string { return &c.ForecastID },
+		),
+		toggle(
+			"multizone",
+			Group,
+			"mdi:speaker-multiple",
+			func(c *schema.Cast) *bool { return &c.Multizone },
+		),
 	}
 }

@@ -54,6 +54,10 @@ type savedAuthority struct {
 	Intermediate []byte `json:"intermediate_cert"`
 }
 
+func (a *Authority) PublicKey() string {
+	return base64.StdEncoding.EncodeToString(x509.MarshalPKCS1PublicKey(&a.device.PublicKey))
+}
+
 func (a *Authority) Marshal() ([]byte, error) {
 	return json.Marshal(savedAuthority{
 		Device:       x509.MarshalPKCS1PrivateKey(a.device),

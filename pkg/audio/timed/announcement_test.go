@@ -1,4 +1,4 @@
-package sendspin
+package timed
 
 import (
 	"context"
@@ -51,7 +51,7 @@ func TestAnAnnouncementDucksTheSpeakerAndKeepsTheTimeline(t *testing.T) {
 	serverNow := microsFor(-tailFrames)
 	o.now = func() int64 { return serverNow }
 	for i := range 3 {
-		o.write(microsFor(int64(i*48)), tone(48, int16(1000*(i+1))))
+		o.Write(microsFor(int64(i*48)), tone(48, int16(1000*(i+1))))
 	}
 	speaker := &announcementSpeaker{}
 	d := sound.NewDriver(speaker)
@@ -97,8 +97,8 @@ func TestAnnouncementFailureAndCancellationPreserveLiveVolume(t *testing.T) {
 		o := anchored(t)
 		level := 67
 		o.controls = Controls{Volume: controlVolume{&level}}
-		o.write(microsFor(0), tone(48, 1000))
-		o.write(microsFor(48), tone(48, 2000))
+		o.Write(microsFor(0), tone(48, 1000))
+		o.Write(microsFor(48), tone(48, 2000))
 		speaker := &announcementSpeaker{}
 		d := sound.NewDriver(speaker)
 		d.Backgrounds().Took(o)
@@ -115,7 +115,7 @@ func TestAnnouncementFailureAndCancellationPreserveLiveVolume(t *testing.T) {
 		if !speaker.isDucked() {
 			t.Fatal("music did not duck")
 		}
-		o.setVolume(43)
+		o.SetVolume(43)
 		if cancel {
 			d.Silence()
 		} else {
@@ -125,8 +125,8 @@ func TestAnnouncementFailureAndCancellationPreserveLiveVolume(t *testing.T) {
 		if !cancel && !errors.Is(c.Err(), failure) {
 			t.Fatalf("lost failure: %v", c.Err())
 		}
-		if o.volume() != 43 || speaker.isDucked() {
-			t.Fatalf("volume %d, still ducked %v", o.volume(), speaker.isDucked())
+		if o.Volume() != 43 || speaker.isDucked() {
+			t.Fatalf("volume %d, still ducked %v", o.Volume(), speaker.isDucked())
 		}
 		if got := rendered(o, 1048, 48)[0]; got != 2000 {
 			t.Fatalf("music lost its current frame: %d", got)
@@ -137,7 +137,7 @@ func TestAnnouncementFailureAndCancellationPreserveLiveVolume(t *testing.T) {
 func TestMixingWithAnAttachedSourceClampsPeaksWithoutWrapping(t *testing.T) {
 	for _, peak := range []int16{32767, -32768} {
 		o := anchored(t)
-		o.write(microsFor(0), tone(48, peak))
+		o.Write(microsFor(0), tone(48, peak))
 		bus := &mix.Bus{}
 		bus.Attach(o)
 		bus.Push(schema.StreamVoice, tone(48, peak))

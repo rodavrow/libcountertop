@@ -16,6 +16,7 @@ func TestTheSetupEndpointServesTheDescription(t *testing.T) {
 	var seen []int
 	h := SetupHandler(
 		func() Eureka { return e },
+		nil,
 		func() []byte { return []byte("png") },
 		func(_ *http.Request, status int) { seen = append(seen, status) },
 	)
@@ -64,7 +65,7 @@ func TestTheSetupEndpointServesTheDescription(t *testing.T) {
 }
 
 func TestTheSetupEndpointServesTheIcon(t *testing.T) {
-	h := SetupHandler(nil, func() []byte { return []byte("png") }, nil)
+	h := SetupHandler(nil, nil, func() []byte { return []byte("png") }, nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", IconPath, nil))
 	if rec.Code != http.StatusOK || rec.Body.String() != "png" ||

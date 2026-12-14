@@ -9,6 +9,7 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/display/menu"
 	"github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/say"
+	setting "github.com/ygelfand/libcountertop/pkg/settings"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 )
 
@@ -42,9 +43,23 @@ func (f *Feature) Rows(home, saver bool) ([]menu.Row, []func(int)) {
 		)
 	}
 	picks = append(picks, pick{"theme", gogui.IconPalette, false})
-	rows := make([]menu.Row, 0, len(picks))
-	taps := make([]func(int), 0, len(picks))
+	rows := make([]menu.Row, 0, len(picks)+1)
+	taps := make([]func(int), 0, len(picks)+1)
 	for _, p := range picks {
+		if p.name == "theme" && home {
+			c := f.o.Settings.Read()
+			for _, t := range []struct {
+				name  string
+				glyph string
+				on    bool
+			}{
+				{"header", gogui.IconBrowser, c.Header},
+				{"sidebar", gogui.IconLayout, c.Sidebar},
+			} {
+				row, tap := f.toggle(t.name, t.glyph, t.on)
+				rows, taps = append(rows, row), append(taps, tap)
+			}
+		}
 		value, _ := f.knobs.Value(p.name)
 		if p.slider {
 			row, tap := f.scaleSlider(p, value)
@@ -61,6 +76,22 @@ func (f *Feature) Rows(home, saver bool) ([]menu.Row, []func(int)) {
 		taps = append(taps, nil)
 	}
 	return rows, taps
+}
+
+func (f *Feature) toggle(name, glyph string, on bool) (menu.Row, func(int)) {
+	row := menu.Row{
+		Glyph: glyph,
+		Label: say.T("lovelace.setting." + name),
+		Hint:  say.T("lovelace.setting." + name + ".help"),
+		Kind:  menu.Toggle,
+		On:    on,
+	}
+	tap := func(int) {
+		if err := f.knobs.Change(name, setting.OnOff(!on)); err != nil {
+			slog.Warn("the dashboard setting could not be saved", "setting", name, "err", err)
+		}
+	}
+	return row, tap
 }
 
 func (f *Feature) scaleSlider(p pick, value string) (menu.Row, func(int)) {

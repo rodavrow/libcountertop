@@ -150,7 +150,7 @@ func findChannel(channels []Channel, said string, now time.Time) (Channel, bool)
 	}
 	key, ok := match.Closest(said, candidates)
 	if !ok {
-		slog.Info("youtube tv voice: no channel or show matched", "said", said)
+		slog.Debug("youtube tv voice: no channel or show matched", "said", said)
 		return Channel{}, false
 	}
 	i := slices.IndexFunc(channels, func(c Channel) bool { return c.Key() == key })

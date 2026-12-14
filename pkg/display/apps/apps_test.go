@@ -22,12 +22,24 @@ func rig(t *testing.T) (*Apps, *storage.Store[schema.Apps], *shell.Shell) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	screen, err := storage.Load(
+		filepath.Join(t.TempDir(), "screen.json"),
+		schema.DefaultScreen(),
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
 	s := shell.New()
 	t.Cleanup(s.Close)
 	a := New(Options{
 		Settings: storage.Bind(
 			func() *storage.Store[schema.Apps] { return st },
 			func(c *schema.Apps) *schema.Apps { return c },
+		),
+		Screen: storage.Bind(
+			func() *storage.Store[schema.Screen] { return screen },
+			func(c *schema.Screen) *schema.Screen { return c },
 		),
 		Shell: s,
 	})
@@ -115,7 +127,7 @@ func TestTheAppsEntryOpensTheTiles(t *testing.T) {
 }
 
 func TestADropLandsOnTheCellUnderTheFinger(t *testing.T) {
-	g := grid{cols: 3, side: 100, gap: 10}
+	g := grid{cols: 3, side: 100, tall: 100, gap: 10}
 	for _, c := range []struct {
 		from   int
 		dx, dy float32

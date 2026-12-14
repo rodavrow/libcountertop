@@ -64,6 +64,12 @@ type Receiver struct {
 	Identity func() Device
 
 	Eureka func() Eureka
+	Sign   func(*Eureka) error
+
+	AppDevice func(app string) (AppDevice, error)
+
+	JoinGroup  func(MultizoneGroup) error
+	LeaveGroup func(uuid string) error
 
 	Setup func(kind string, data json.RawMessage)
 
@@ -211,6 +217,8 @@ func (r *Receiver) Receive(m Message) ([]Message, error) {
 		return r.setup(m)
 	case NSDiscovery:
 		return r.discovery(m)
+	case NSMultizone:
+		return r.zone(m)
 	}
 
 	if p := r.protocol(m.Namespace); p != nil {

@@ -1,4 +1,4 @@
-package sendspin
+package timed
 
 import (
 	"slices"

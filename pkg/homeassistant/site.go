@@ -11,6 +11,7 @@ import (
 
 	"github.com/libp2p/zeroconf/v2"
 
+	"github.com/ygelfand/libcountertop/pkg/network/mdnsresolve"
 	"github.com/ygelfand/libcountertop/pkg/runtime/safe"
 )
 
@@ -83,13 +84,13 @@ func (s *Site) browse(ctx context.Context) string {
 				return found
 			}
 			if found == "" {
-				found = siteURL(e)
+				found = siteURL(ctx, e)
 			}
 		}
 	}
 }
 
-func siteURL(e *zeroconf.ServiceEntry) string {
+func siteURL(ctx context.Context, e *zeroconf.ServiceEntry) string {
 	txt := map[string]string{}
 	for _, kv := range e.Text {
 		k, v, _ := strings.Cut(kv, "=")
@@ -100,8 +101,11 @@ func siteURL(e *zeroconf.ServiceEntry) string {
 			return u
 		}
 	}
-	if len(e.AddrIPv4) == 0 {
-		return ""
+	if len(e.AddrIPv4) > 0 {
+		return "http://" + net.JoinHostPort(e.AddrIPv4[0].String(), strconv.Itoa(e.Port))
 	}
-	return "http://" + net.JoinHostPort(e.AddrIPv4[0].String(), strconv.Itoa(e.Port))
+	if a4, ok := mdnsresolve.IPv4(ctx, e.HostName); ok {
+		return "http://" + net.JoinHostPort(a4.String(), strconv.Itoa(e.Port))
+	}
+	return ""
 }

@@ -45,6 +45,22 @@ func (s Search) Request(transaction uint16) (PDU, error) {
 
 // A non-empty continuation is echoed back to get the rest.
 func ParseSearchAttributeResponse(params []byte) (records []Record, more []byte, err error) {
+	part, more, err := SplitSearchAttributeResponse(params)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// An empty body with a continuation is legal.
+	if len(part) == 0 {
+		return nil, more, nil
+	}
+
+	records, err = ParseRecords(part)
+	return records, more, err
+}
+
+// A long answer comes in parts that only parse once joined.
+func SplitSearchAttributeResponse(params []byte) (part, more []byte, err error) {
 	if len(params) < 3 {
 		return nil, nil, ErrShort
 	}
@@ -55,7 +71,7 @@ func ParseSearchAttributeResponse(params []byte) (records []Record, more []byte,
 			n, len(params)-2)
 	}
 
-	body := params[2 : 2+n]
+	part = params[2 : 2+n]
 	rest := params[2+n:]
 
 	if size := int(rest[0]); len(rest) < 1+size {
@@ -63,29 +79,28 @@ func ParseSearchAttributeResponse(params []byte) (records []Record, more []byte,
 	} else if size > 0 {
 		more = rest[1 : 1+size]
 	}
+	return part, more, nil
+}
 
-	// An empty body with a continuation is legal.
-	if n == 0 {
-		return nil, more, nil
-	}
-
-	outer, _, err := ParseElement(body)
+func ParseRecords(list []byte) ([]Record, error) {
+	outer, _, err := ParseElement(list)
 	if err != nil {
-		return nil, more, err
+		return nil, err
 	}
 	if outer.Type != TypeSequence {
-		return nil, more, fmt.Errorf("sdp: the answer is %#02x rather than a list of records",
+		return nil, fmt.Errorf("sdp: the answer is %#02x rather than a list of records",
 			outer.Type)
 	}
 
+	var records []Record
 	for _, e := range outer.Children {
 		r, err := record(e)
 		if err != nil {
-			return records, more, err
+			return records, err
 		}
 		records = append(records, r)
 	}
-	return records, more, nil
+	return records, nil
 }
 
 // A record is one flat sequence of alternating identifiers and values.

@@ -70,6 +70,26 @@ func (t *Theme) color(name string) *Color {
 
 func (t Theme) Color(name string) Color { return *t.color(name) }
 
+var NamedColors = []string{"accent", "accent2", "success", "warning", "danger", "muted"}
+
+func (t Theme) Named(name string) (Color, bool) {
+	switch name {
+	case "accent":
+		return t.Accent, true
+	case "accent2":
+		return t.Accent2, true
+	case "success":
+		return t.Success, true
+	case "warning":
+		return t.Warning, true
+	case "danger":
+		return t.Danger, true
+	case "muted":
+		return t.Muted, true
+	}
+	return Color{}, false
+}
+
 func Resolve(name string, custom Custom) (Theme, bool) {
 	if name == CustomName {
 		return custom.Theme(), true

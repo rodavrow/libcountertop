@@ -931,7 +931,7 @@ func (b *standby) Marks() []playback.Mark { return nil }
 func (b *standby) Label() string {
 	b.o.mu.Lock()
 	defer b.o.mu.Unlock()
-	if b.o.sess == nil {
+	if b.o.sess == nil || b.o.sess.Logo != "" {
 		return ""
 	}
 	return b.o.sess.Label

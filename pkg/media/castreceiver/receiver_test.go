@@ -119,8 +119,11 @@ func TestTheSwitchIsPublished(t *testing.T) {
 		"cast_oracle",
 		"cast_bundle",
 		"cast_forecast",
+		"cast_forecast_id",
+		"cast_multizone",
 		"cast_credentials",
 		"cast_credentials_expire",
+		"cast_multizone_link",
 	}
 	if !slices.Equal(ids, want) {
 		t.Errorf("the entities are %v, want %v", ids, want)

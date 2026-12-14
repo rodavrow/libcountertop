@@ -3,6 +3,7 @@ package urlplayer
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
@@ -481,6 +482,46 @@ func TestOnlyContainersAPageAppendsAreFed(t *testing.T) {
 	} {
 		if got := p.Feeds(typ, 0, 0, 0); got != want {
 			t.Errorf("feeds %q = %v, want %v", typ, got, want)
+		}
+	}
+}
+
+func mp4Box(kind string, body ...[]byte) []byte {
+	b := bytes.Join(body, nil)
+	return append(
+		binary.BigEndian.AppendUint32(nil, uint32(8+len(b))),
+		append([]byte(kind), b...)...)
+}
+
+func mvhdBox(scale, duration uint32) []byte {
+	b := make([]byte, 20)
+	binary.BigEndian.PutUint32(b[12:], scale)
+	binary.BigEndian.PutUint32(b[16:], duration)
+	return mp4Box("mvhd", b)
+}
+
+func mehdBox(duration uint32) []byte {
+	return mp4Box("mehd", binary.BigEndian.AppendUint32(make([]byte, 4), duration))
+}
+
+func TestAnInitSegmentCarriesTheMovieLength(t *testing.T) {
+	cases := []struct {
+		name string
+		moov []byte
+		want time.Duration
+	}{
+		{"movie header", mp4Box("moov", mvhdBox(1000, 185125)), 185125 * time.Millisecond},
+		{
+			"fragment header first",
+			mp4Box("moov", mvhdBox(44100, 0), mp4Box("mvex", mehdBox(44100*3))),
+			3 * time.Second,
+		},
+		{"unknown", mp4Box("moov", mvhdBox(1000, 0)), 0},
+		{"all ones", mp4Box("moov", mvhdBox(1000, 0xffffffff)), 0},
+	}
+	for _, c := range cases {
+		if got := movieLength(c.moov); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
 }

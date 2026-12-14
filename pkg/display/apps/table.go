@@ -29,6 +29,17 @@ func NewTable() *Table {
 			},
 			func(c *schema.Apps) *[]string { return &c.Dock },
 		),
+		setting.Pick(
+			Setting{
+				Name:     "icons",
+				Group:    Group,
+				ID:       "app_icons",
+				Icon:     "mdi:resize",
+				NoEntity: true,
+			},
+			schema.AppIconSizes(),
+			func(c *schema.Apps) *schema.AppIcons { return &c.Icons },
+		),
 	}
 	return setting.NewTable("apps", []setting.Group{Group}, rows,
 		setting.Messages{Text: say.T, Missing: say.Missing})

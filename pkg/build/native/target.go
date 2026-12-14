@@ -1,6 +1,11 @@
 package native
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
+
+var APIs = []int{25, 27, 28, 29}
 
 type Target struct {
 	Name string
@@ -19,7 +24,7 @@ func Select(targets []Target, board string) (int, error) {
 			}
 			continue
 		}
-		if t.API != 25 && t.API != 27 && t.API != 28 {
+		if !slices.Contains(APIs, t.API) {
 			return 0, fmt.Errorf("board %q uses unsupported native API %d", t.Name, t.API)
 		}
 		if api != 0 && api != t.API {

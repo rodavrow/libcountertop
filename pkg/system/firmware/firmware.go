@@ -33,6 +33,7 @@ type Release struct {
 
 type Source[M any] interface {
 	Fetch(ctx context.Context, channel string) (M, error)
+	At(ctx context.Context, address string) (M, error)
 	Describe(found M) Release
 	Install(ctx context.Context, found M, progress func(float32)) error
 	Restart(why string)
@@ -51,14 +52,15 @@ type Catalog struct {
 }
 
 type Builds[M any] interface {
-	Builds(ctx context.Context) ([]releases.Release, error)
-	FetchBuild(ctx context.Context, version string) (M, error)
+	Builds(ctx context.Context, repo string) ([]releases.Release, error)
+	FetchBuild(ctx context.Context, repo, version string) (M, error)
 }
 
 type Settings interface {
 	Read() schema.Update
 	Channel(label string) error
 	LastVersion(version string) error
+	Source(source string) error
 }
 
 type Activity interface {
@@ -73,6 +75,7 @@ type Dependencies[M any] struct {
 	Settings  Settings
 	Product   string
 	Version   string
+	Repo      string
 	Channels  []string
 	Busy      Indicator
 	OnFailure func()
@@ -129,6 +132,9 @@ type Firmware[M any] struct {
 }
 
 func New[M any](deps Dependencies[M]) *Firmware[M] {
+	if len(deps.Channels) > 0 && !slices.Contains(deps.Channels, ChannelCustom) {
+		deps.Channels = append(slices.Clone(deps.Channels), ChannelCustom)
+	}
 	u := &Firmware[M]{deps: deps}
 
 	u.entity = &esphome.Update{
@@ -306,24 +312,70 @@ func (u *Firmware[M]) Choose(label string) {
 	}
 }
 
+func (u *Firmware[M]) Source() string { return u.deps.Settings.Read().Source }
+
+func (u *Firmware[M]) SetSource(source string) {
+	if err := u.controls.Change("source", source); err != nil {
+		slog.Warn("the custom update source was not changed", "value", source, "err", err)
+	}
+}
+
 func (u *Firmware[M]) save(row setting.Setting[schema.Update], v string) error {
 	c := u.deps.Settings.Read()
+	repo := u.repo()
 	if err := row.Write(&c, v); err != nil {
 		return err
 	}
-	if err := u.deps.Settings.Channel(c.Channel); err != nil {
+	var err error
+	if row.Name == "source" {
+		err = u.deps.Settings.Source(c.Source)
+	} else {
+		err = u.deps.Settings.Channel(c.Channel)
+	}
+	if err != nil {
 		return err
 	}
-	slog.Info("setting changed", "setting", "update.channel", "using", c.Channel)
-	u.CheckLater()
+	slog.Info("setting changed", "setting", "update."+row.Name, "using", row.Read(&c))
+	if row.Name != "source" || u.Channel() == ChannelCustom {
+		u.CheckLater()
+	}
+	if u.repo() != repo {
+		u.ListLater()
+	}
 	return nil
+}
+
+func (u *Firmware[M]) repo() string {
+	if u.Channel() == ChannelCustom {
+		if s, err := releases.ParseSource(u.Source()); err == nil && s.Repo != "" {
+			return s.Repo
+		}
+	}
+	return u.deps.Repo
+}
+
+func (u *Firmware[M]) fetch(ctx context.Context) (M, error) {
+	channel := u.Channel()
+	if channel != ChannelCustom {
+		return u.deps.Source.Fetch(ctx, channel)
+	}
+	var none M
+	s, err := releases.ParseSource(u.Source())
+	if err != nil {
+		return none, err
+	}
+	address, err := s.Address(ctx)
+	if err != nil {
+		return none, err
+	}
+	return u.deps.Source.At(ctx, address)
 }
 
 func (u *Firmware[M]) Check(ctx context.Context) {
 	channel := u.Channel()
 	u.offered(Offer{Finding: Checking})
 
-	found, err := u.deps.Source.Fetch(ctx, channel)
+	found, err := u.fetch(ctx)
 	if err != nil {
 		slog.Error("checking for an update failed", "channel", channel, "err", err)
 		u.offered(Offer{Finding: Unreachable})
@@ -384,7 +436,7 @@ func (u *Firmware[M]) command(cmd esphome.UpdateCommand) {
 }
 
 func (u *Firmware[M]) Install(ctx context.Context) {
-	found, err := u.deps.Source.Fetch(ctx, u.Channel())
+	found, err := u.fetch(ctx)
 	u.mu.Lock()
 	if err != nil {
 		slog.Warn("re-reading the channel failed, using the last check", "err", err)
@@ -414,7 +466,7 @@ func (u *Firmware[M]) List(ctx context.Context) error {
 	before := u.Catalog().Builds
 	u.listed(Catalog{Finding: Checking, Builds: before})
 
-	builds, err := b.Builds(ctx)
+	builds, err := b.Builds(ctx, u.repo())
 	if err != nil {
 		slog.Error("listing releases failed", "err", err)
 		u.listed(Catalog{Finding: Unreachable, Builds: before})
@@ -494,7 +546,7 @@ func (u *Firmware[M]) InstallBuild(ctx context.Context, version string) error {
 	if version == u.deps.Version {
 		return nil
 	}
-	found, err := b.FetchBuild(ctx, version)
+	found, err := b.FetchBuild(ctx, u.repo(), version)
 	if err != nil {
 		slog.Error("fetching a release failed", "version", version, "err", err)
 		u.Settled(EventFailed, "installing "+version+" failed: "+err.Error())

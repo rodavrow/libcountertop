@@ -13,9 +13,20 @@ export type Field = {
   min?: number;
   max?: number;
   choices?: Choice[];
+  // sound says the page can play what this field picks.
+  sound?: boolean;
 };
 
-export type Domain = { domain: string; section_key: string; section: string; fields: Field[] };
+export type Domain = {
+  domain: string;
+  section_key: string;
+  section: string;
+  section_note?: string;
+  section_note_on_restart?: boolean;
+  tier_key?: string;
+  tier?: string;
+  fields: Field[];
+};
 
 export type Device = {
   id: string;
@@ -27,6 +38,11 @@ export type Device = {
   screen: boolean;
   wifi: boolean;
   speakers: boolean;
+  firmware: boolean;
+  restart: boolean;
+  sounds: boolean;
+  tones: boolean;
+  app_groups: boolean;
 };
 
 export type Speaker = {
@@ -48,6 +64,31 @@ export type Nearby = { address: string; name: string; rssi: number; audio: boole
 export type WifiMove = { ssid: string; until: string; moving: boolean; failed?: string };
 export type WifiState = { network: string; move?: WifiMove; now: string };
 export type WifiNetwork = { ssid: string; signal: number; security: string; supported: boolean };
+
+export type FirmwareFinding = "unchecked" | "checking" | "current" | "available" | "unreachable";
+export type FirmwareState = {
+  version: string;
+  channel: string;
+  finding: FirmwareFinding;
+  available?: { version: string; notes?: string; release_url?: string };
+  installing?: { version: string; at: number };
+};
+
+export type AppGroup = { id: string; name?: string; label: string; color?: string };
+export type NamedColor = { name: string; color: string };
+// GroupedApp's icon is a glyph of the device's icon font, or an SVG.
+export type GroupedApp = { id: string; label: string; glyph?: string; svg?: string; own: string };
+
+export type TimerEntry = {
+  id: string;
+  name?: string;
+  left_ms: number;
+  of_ms: number;
+  paused?: boolean;
+  done?: boolean;
+  failed?: boolean;
+};
+export type TimersView = { timers: TimerEntry[]; ringing: boolean };
 
 export type ControlPair = { url: string; qr: string; expires_at: string };
 export type ControlSession = { name: string; expires_at: string; target?: string };
@@ -179,6 +220,18 @@ export const api = {
   wifi: (signal?: AbortSignal) => call<WifiState>("/wifi", { signal }),
   wifiNetworks: () => call<WifiNetwork[] | null>("/wifi/networks").then((n) => n ?? []),
   wifiMove: (ssid: string, password: string) => post("/wifi", { ssid, password }),
+  firmware: (signal?: AbortSignal) => call<FirmwareState>("/firmware", { signal }),
+  firmwareCheck: () => post("/firmware/check"),
+  firmwareInstall: () => post("/firmware/install"),
+  restartState: () => call<{ needed: boolean }>("/restart"),
+  restart: () => post("/restart"),
+  // The value in the address makes a changed choice fetch afresh.
+  soundURL: (domain: string, name: string, value: string) =>
+    `${base}/sounds/${encodeURIComponent(domain)}/${encodeURIComponent(name)}?v=${encodeURIComponent(value)}`,
+  playSound: (domain: string, name: string) =>
+    post(`/sounds/${encodeURIComponent(domain)}/${encodeURIComponent(name)}/play`),
+  toneURL: (value: string) => `${base}/tones/${encodeURIComponent(value)}`,
+  playTone: (value: string) => post(`/tones/${encodeURIComponent(value)}/play`),
   name: () => call<{ name: string }>("/name").then((r) => r.name),
   settings: () => call<Domain[] | null>("/settings").then((d) => d ?? []),
   entities: () => call<Description[] | null>("/entities").then((d) => d ?? []),
@@ -235,6 +288,16 @@ export const api = {
       body: JSON.stringify({ enabled }),
     }),
   deleteAlarm: (id: string) => call<void>(`/alarms/${id}`, { method: "DELETE" }),
+  appGroups: () => call<{ groups: AppGroup[]; apps: GroupedApp[]; palette: NamedColor[] }>("/appgroups"),
+  setAppGroups: (groups: { id: string; name: string; color: string }[]) =>
+    call<void>("/appgroups", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ groups }) }),
+  resetAppGroups: () => call<void>("/appgroups", { method: "DELETE" }),
+  timers: () => call<TimersView>("/timers/"),
+  startTimer: (name: string, seconds: number) => post("/timers/", { name, seconds }),
+  pauseTimer: (id: string) => post(`/timers/${encodeURIComponent(id)}/pause`),
+  resumeTimer: (id: string) => post(`/timers/${encodeURIComponent(id)}/resume`),
+  cancelTimer: (id: string) => call<void>(`/timers/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  stopTimers: () => post("/timers/stop"),
   stopAlarm: () => call<void>("/alarms/stop", { method: "POST" }),
   snoozeAlarm: () => call<void>("/alarms/snooze", { method: "POST" }),
   voices: () => call<VoicePage>("/voices/"),

@@ -1,11 +1,11 @@
-package sendspin
+package timed
 
 import "testing"
 
 func TestSpeakerHandoffSilencesThisRoomAndRejoinsTheCurrentGroupFrame(t *testing.T) {
 	o := anchored(t)
-	o.write(microsFor(0), tone(48, 1000))
-	o.write(microsFor(48), tone(48, 2000))
+	o.Write(microsFor(0), tone(48, 1000))
+	o.Write(microsFor(48), tone(48, 2000))
 	o.Stand(true)
 	for _, sample := range rendered(o, 1000, 48) {
 		if sample != 0 {
@@ -27,7 +27,7 @@ func TestSpeakerHandoffSilencesThisRoomAndRejoinsTheCurrentGroupFrame(t *testing
 
 func TestRepeatedStandingAndReleasePreserveLocalOutputState(t *testing.T) {
 	o := anchored(t)
-	o.write(microsFor(0), tone(48, 1000))
+	o.Write(microsFor(0), tone(48, 1000))
 	o.Stand(true)
 	o.Stand(true)
 	if sample := rendered(o, 1000, 48)[0]; sample != 0 {

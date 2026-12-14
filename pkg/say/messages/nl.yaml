@@ -174,6 +174,7 @@ alarm:
   light: Wekkerlicht
   minute: Minuut
   minutes: '{{.N}} min'
+  more: "Meer opties"
   name: Naam
   'on': Wekker aan
   once: Eenmalig
@@ -231,12 +232,29 @@ align:
   left: Links
   random: Willekeurig
   right: Rechts
+appsections:
+  group: "Groepen"
+  title: "Dock en app-launcher"
 apps:
   empty: Geen apps
   group:
     apps: Apps
   hint: Tik op de ster om een app in het dock te houden. Houd een tegel vast en sleep om hem te verplaatsen.
+  icons:
+    large: "Groot"
+    medium: "Middel"
+    small: "Klein"
+  section:
+    home: "Thuis"
+    everyday: "Dagelijks"
+    listen: "Luisteren"
+    watch: "Kijken"
+    talk: "Praten"
+    more: "Meer"
   setting:
+    icons:
+      _: "Pictogramgrootte"
+      help: "Hoe groot het Apps-scherm pictogrammen toont; ze krimpen als niet alle apps passen"
     dock:
       _: Apps in het dock
       help: Door komma's gescheiden app-id's in het dock, in app-volgorde
@@ -744,12 +762,31 @@ cast:
   entity:
     bundle: Cast-bundel
     forecast: Cast-forecast
+    forecast_id: Cast-forecastidentiteit
+    multizone: Cast-speakergroepen
     oracle: Cast-oracle
     receiver: Cast-receiver
     youtube:
       skip: YouTube SponsorBlock-categorieën
   group:
     cast: Cast
+  groups:
+    google_home: Google Home
+    led_by: Geleid door {{.Name}}
+    link:
+      changed: Gekoppeld, netwerk gewijzigd
+      linked: Gekoppeld
+      not_linked: Niet gekoppeld
+      "off": Uit
+    none: Geen speakergroepen gevonden
+    role:
+      leader: Leider
+      member: Lid
+      none: Geen lid
+    state:
+      looking: Groep zoeken
+      playing: Speelt af
+      ready: Klaar
   refused: 'Chromecast: {{.Name}} kan niet op dit apparaat afspelen'
   setting:
     bundle:
@@ -758,6 +795,12 @@ cast:
     forecast:
       _: Forecast
       help: URL van een forecast-ondertekendienst, gebruikt als de bundel niets geeft en Oracle leeg is
+    forecast_id:
+      _: Forecastidentiteit
+      help: MAC van de identiteit; leeg gebruikt de standaard
+    multizone:
+      _: Speakergroepen
+      help: Neemt deel aan Google Home-speakergroepen en koppelt aan een huis; vereist Forecast
     oracle:
       _: Oracle
       help: URL van een cast-oracle voor inloggegevens als de bundel niets geeft; leeg en zonder Forecast geeft het apparaat ze zelf uit
@@ -954,6 +997,13 @@ display:
   theme: Thema
   timer: Timerstijl
   title: Scherm
+dock:
+  group:
+    dock: Oplaadstation
+  setting:
+    flash:
+      _: Nachtlampje knippert bij wekkers
+      help: Het nachtlampje van het oplaadstation knippert terwijl een wekker of timer afgaat
 doorbell:
   add: Deurbel toevoegen
   added: Toegevoegd
@@ -1144,6 +1194,9 @@ features:
   dial:
     _: YouTube-casten
     hint: YouTube, YouTube Music en YouTube TV zonder Google Cast
+  groups:
+    _: Speakergroepen
+    hint: Afspelen in Google Home-speakergroepen
   jellyfin:
     _: Jellyfin
     hint: Server en aanmelding
@@ -1791,6 +1844,9 @@ lovelace:
     dashboard:
       _: Dashboard
       help: Home Assistant-dashboard in dashboardmodus; leeg gebruikt het standaarddashboard
+    header:
+      _: Kopbalk
+      help: De kopbalk van Home Assistant boven aan het dashboard, met de weergavetabbladen
     saver_dashboard:
       _: Schermbeveiligingsdashboard
       help: Home Assistant-dashboard als schermbeveiliging; leeg gebruikt het standaarddashboard
@@ -1803,6 +1859,9 @@ lovelace:
     scale:
       _: Weergaveschaal
       help: Zoom van de Home Assistant-dashboardpagina, van 50 tot 100 procent
+    sidebar:
+      _: Zijbalk
+      help: De zijbalk van Home Assistant naast het dashboard
     theme:
       _: Thema
       help: Home Assistant-thema voor de dashboardpagina's; leeg houdt het standaardthema
@@ -2468,6 +2527,12 @@ screen:
       _: Positie van het volumepaneel
       help: Kant van het scherm waar het volumepaneel verschijnt
 settings:
+  connectivity: "Connectiviteit"
+  tier:
+    applications: "Toepassingen"
+    general: "Algemene instellingen"
+    interface: "Interface"
+    voice: "Spraak"
   about: Over
   assistants: Spraakassistenten
   camera: Camera
@@ -2604,7 +2669,19 @@ system:
     hint: TLS-certificaatcontrole
   title: Systeem
 tessera:
+  bottom:
+    dock: Paginapaneel
+    home: Startpagina
+    'off': Niets
   starting: Tessera wordt gestart
+  turn:
+    cover: Bedekken
+    deck: Stapel
+    fade: Vervagen
+    none: Geen
+    reveal: Onthullen
+    slide: Schuiven
+    zoom: Zoom
 theme:
   custom:
     _: Eigen
@@ -2717,6 +2794,9 @@ timer:
   new: "Nieuwe timer"
   pause: "Pauzeren"
   preset: "{{.Minutes}} min"
+  custom: "Aangepast"
+  running: "Lopend"
+  minutes: "min"
   resume: "Hervatten"
   start: "Starten"
   failed: "Niet verzonden"
@@ -2871,6 +2951,7 @@ update:
   available: '{{.Version}} beschikbaar'
   channel:
     _: Updatekanaal
+    custom: Aangepast
     dev: Ontwikkeling
     stable: Stabiel
   check: Zoeken naar updates
@@ -2885,6 +2966,9 @@ update:
     channel:
       _: Updatekanaal
       help: Releasekanaal waar firmware-updates vandaan komen; wijzigen zoekt naar een update
+    source:
+      _: Aangepaste updatebron
+      help: GitHub-repository (eigenaar/naam) waarvan de nieuwste release wordt geïnstalleerd, of het adres van een manifest.json
   title: Software-update
   unreachable: Kon de updateserver niet bereiken
   versions:

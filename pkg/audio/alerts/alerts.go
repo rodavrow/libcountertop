@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -133,6 +134,9 @@ func (a *Alerts) Quiet() {
 	a.rings.stop()
 }
 
+// SoundOf is what a tone sounds like when it rings, empty for none.
+func (a *Alerts) SoundOf(c schema.Chime) tone.Sound { return a.sound(c, schema.ChimeNone) }
+
 func (a *Alerts) Preview(c schema.Chime) {
 	if snd := a.sound(c, schema.ChimeNone); !snd.Empty() {
 		a.play(snd, Level)
@@ -190,6 +194,30 @@ func (a *Alerts) again(r *repeater, generation int, snd tone.Sound, more func() 
 		a.play(snd, Level)
 		a.again(r, generation, snd, more)
 	})
+}
+
+// tones are the rows that pick a sound; the rest pick times and looks.
+var tones = []string{"info", "success", "warning", "alert", "timer"}
+
+// SettingSound is the sound a tone row picks now; false for a row that picks no sound.
+func (a *Alerts) SettingSound(name string) (tone.Sound, bool) {
+	row, ok := a.Table.Find(name)
+	if !ok || !slices.Contains(tones, name) {
+		return tone.Sound{}, false
+	}
+	at := a.Read()
+	defaults := schema.DefaultAlerts()
+	return a.sound(schema.Chime(row.Read(&at)), schema.Chime(row.Read(&defaults))), true
+}
+
+// PlayLevel is how loud alerts ring.
+func (a *Alerts) PlayLevel() float64 { return Level }
+
+// PreviewSetting plays what a tone row picks, as it would ring.
+func (a *Alerts) PreviewSetting(name string) {
+	if snd, ok := a.SettingSound(name); ok && !snd.Empty() {
+		a.play(snd, Level)
+	}
 }
 
 func NewTable(more func() []setting.Option) *Table {

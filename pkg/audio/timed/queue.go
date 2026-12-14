@@ -1,4 +1,4 @@
-package sendspin
+package timed
 
 const queueFrames = holdMax + maxSnap + Rate
 

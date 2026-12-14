@@ -174,6 +174,7 @@ alarm:
   light: Đèn đánh thức
   minute: Phút
   minutes: '{{.N}} phút'
+  more: "Tùy chọn khác"
   name: Tên
   'on': Báo thức bật
   once: Một lần
@@ -231,12 +232,29 @@ align:
   left: Trái
   random: Ngẫu nhiên
   right: Phải
+appsections:
+  group: "Nhóm"
+  title: "Thanh dock và trình khởi chạy"
 apps:
   empty: Không có ứng dụng
   group:
     apps: Ứng dụng
   hint: Chạm vào ngôi sao để giữ ứng dụng trên dock. Giữ một ô rồi kéo để di chuyển.
+  icons:
+    large: "Lớn"
+    medium: "Vừa"
+    small: "Nhỏ"
+  section:
+    home: "Nhà"
+    everyday: "Hằng ngày"
+    listen: "Nghe"
+    watch: "Xem"
+    talk: "Trò chuyện"
+    more: "Thêm"
   setting:
+    icons:
+      _: "Cỡ biểu tượng"
+      help: "Kích thước biểu tượng trên màn hình Ứng dụng; tự thu nhỏ nếu không đủ chỗ"
     dock:
       _: Ứng dụng trên dock
       help: Mã ứng dụng trên dock, cách nhau bằng dấu phẩy, theo thứ tự ứng dụng
@@ -744,12 +762,31 @@ cast:
   entity:
     bundle: Cast bundle
     forecast: Cast forecast
+    forecast_id: Danh tính forecast Cast
+    multizone: Nhóm loa Cast
     oracle: Cast oracle
     receiver: Bộ nhận Cast
     youtube:
       skip: Danh mục YouTube SponsorBlock
   group:
     cast: Cast
+  groups:
+    google_home: Google Home
+    led_by: Do {{.Name}} dẫn
+    link:
+      changed: Đã liên kết, mạng đã đổi
+      linked: Đã liên kết
+      not_linked: Chưa liên kết
+      "off": Tắt
+    none: Không tìm thấy nhóm loa
+    role:
+      leader: Loa chính
+      member: Thành viên
+      none: Không phải thành viên
+    state:
+      looking: Đang tìm nhóm
+      playing: Đang phát
+      ready: Sẵn sàng
   refused: 'Chromecast: {{.Name}} không thể phát trên thiết bị này'
   setting:
     bundle:
@@ -758,6 +795,12 @@ cast:
     forecast:
       _: Forecast
       help: URL của dịch vụ ký forecast, dùng khi gói không cho gì và Oracle để trống
+    forecast_id:
+      _: Danh tính forecast
+      help: MAC danh tính; để trống dùng mặc định
+    multizone:
+      _: Nhóm loa
+      help: Tham gia nhóm loa Google Home và liên kết với một nhà; cần Forecast
     oracle:
       _: Oracle
       help: URL của oracle cấp chứng thực cast khi gói không cho gì; để trống mà không có forecast thì tự cấp
@@ -954,6 +997,13 @@ display:
   theme: Giao diện
   timer: Kiểu hẹn giờ
   title: Màn hình
+dock:
+  group:
+    dock: Đế sạc
+  setting:
+    flash:
+      _: Nháy đèn ngủ khi báo thức
+      help: Đèn ngủ của đế sạc nhấp nháy khi báo thức hoặc hẹn giờ đổ chuông
 doorbell:
   add: Thêm chuông cửa
   added: Đã thêm
@@ -1144,6 +1194,9 @@ features:
   dial:
     _: Truyền YouTube
     hint: YouTube, YouTube Music và YouTube TV không cần Google Cast
+  groups:
+    _: Nhóm loa
+    hint: Phát trong nhóm loa Google Home
   jellyfin:
     _: Jellyfin
     hint: Máy chủ và đăng nhập
@@ -1791,6 +1844,9 @@ lovelace:
     dashboard:
       _: Bảng điều khiển
       help: Bảng điều khiển Home Assistant hiển thị ở chế độ bảng điều khiển; để trống thì dùng mặc định
+    header:
+      _: Thanh tiêu đề
+      help: Thanh tiêu đề của Home Assistant ở đầu bảng điều khiển, cùng các thẻ chế độ xem
     saver_dashboard:
       _: Bảng điều khiển màn hình chờ
       help: Bảng điều khiển Home Assistant dùng làm trình bảo vệ màn hình; để trống thì dùng mặc định
@@ -1803,6 +1859,9 @@ lovelace:
     scale:
       _: Tỷ lệ hiển thị
       help: Mức thu phóng trang bảng điều khiển Home Assistant, từ 50 đến 100 phần trăm
+    sidebar:
+      _: Thanh bên
+      help: Thanh bên của Home Assistant cạnh bảng điều khiển
     theme:
       _: Giao diện
       help: Giao diện Home Assistant áp dụng cho các trang bảng điều khiển; để trống thì giữ mặc định
@@ -2470,6 +2529,12 @@ screen:
       _: Vị trí bảng âm lượng
       help: Cạnh màn hình nơi bảng âm lượng xuất hiện
 settings:
+  connectivity: "Kết nối"
+  tier:
+    applications: "Ứng dụng"
+    general: "Cài đặt chung"
+    interface: "Giao diện"
+    voice: "Giọng nói"
   about: Giới thiệu
   assistants: Trợ lý giọng nói
   camera: Camera
@@ -2606,7 +2671,19 @@ system:
     hint: Xác thực chứng chỉ TLS
   title: Hệ thống
 tessera:
+  bottom:
+    dock: Bảng trang
+    home: Trang chủ
+    'off': Không gì
   starting: Tessera đang khởi động
+  turn:
+    cover: Che
+    deck: Bộ bài
+    fade: Mờ dần
+    none: Không
+    reveal: Mở ra
+    slide: Trượt
+    zoom: Thu phóng
 theme:
   custom:
     _: Tùy chỉnh
@@ -2719,6 +2796,9 @@ timer:
   new: "Hẹn giờ mới"
   pause: "Tạm dừng"
   preset: "{{.Minutes}} phút"
+  custom: "Tùy chỉnh"
+  running: "Đang chạy"
+  minutes: "phút"
   resume: "Tiếp tục"
   start: "Bắt đầu"
   failed: "Chưa gửi được"
@@ -2873,6 +2953,7 @@ update:
   available: Có {{.Version}}
   channel:
     _: Kênh cập nhật
+    custom: Tùy chỉnh
     dev: Phát triển
     stable: Ổn định
   check: Kiểm tra cập nhật
@@ -2887,6 +2968,9 @@ update:
     channel:
       _: Kênh cập nhật
       help: Kênh phát hành cung cấp bản cập nhật firmware; thay đổi sẽ kiểm tra cập nhật
+    source:
+      _: Nguồn cập nhật tùy chỉnh
+      help: Kho GitHub (chủ sở hữu/tên) để cài bản phát hành mới nhất, hoặc địa chỉ của một manifest.json
   title: Cập nhật phần mềm
   unreachable: Không thể kết nối máy chủ cập nhật
   versions:

@@ -403,6 +403,8 @@ func (t *track) Showing() playback.Showing {
 	}
 	if followed {
 		s.Break = st.Break
+		_, queued := t.player.o.Remote.(Queue)
+		s.HasNext, s.HasPrevious = queued && st.HasNext, queued && st.HasPrevious
 	}
 	if len(md.Images) > 0 {
 		s.Art = md.Images[0].URL
@@ -468,8 +470,17 @@ func (t *track) Finished() {
 	}
 }
 
-func (t *track) Next()     {}
-func (t *track) Previous() {}
+func (t *track) Next() {
+	if q, ok := t.player.o.Remote.(Queue); ok {
+		_ = q.Next()
+	}
+}
+
+func (t *track) Previous() {
+	if q, ok := t.player.o.Remote.(Queue); ok {
+		_ = q.Previous()
+	}
+}
 
 func (t *track) Fast() {}
 

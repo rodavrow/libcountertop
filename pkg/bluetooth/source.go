@@ -70,6 +70,10 @@ type Source struct {
 	transport  uint16
 	remoting   uint16
 
+	gathered    []byte
+	rounds      int
+	transaction uint16
+
 	candidates []avdtp.SEP
 	codec      avdtp.SBC
 	config     []avdtp.Capability
@@ -481,16 +485,8 @@ func (s *Source) advance() ([]l2cap.Frame, error) {
 	switch {
 	case s.stage == Looking && s.opened(s.finding):
 		s.stage = Searching
-		search := sdp.Search{
-			Pattern:    []uint32{sdp.UUIDAudioSink},
-			MaxBytes:   0x0400,
-			Attributes: []sdp.AttrRange{{First: 0x0000, Last: 0xffff}},
-		}
-		p, err := search.Request(1)
-		if err != nil {
-			return nil, err
-		}
-		return send(s.l2.Channel(s.finding), p.Marshal()), nil
+		s.gathered, s.rounds = nil, 0
+		return s.search(nil)
 
 	case s.stage == Signalling && s.opened(s.signalling):
 		s.stage = Discovering
@@ -513,6 +509,24 @@ func (s *Source) advance() ([]l2cap.Frame, error) {
 	return nil, nil
 }
 
+// Each part is at most MaxBytes.
+const searchParts = 32
+
+func (s *Source) search(continuation []byte) ([]l2cap.Frame, error) {
+	search := sdp.Search{
+		Pattern:      []uint32{sdp.UUIDAudioSink},
+		MaxBytes:     0x0400,
+		Attributes:   []sdp.AttrRange{{First: 0x0000, Last: 0xffff}},
+		Continuation: continuation,
+	}
+	s.transaction++
+	p, err := search.Request(s.transaction)
+	if err != nil {
+		return nil, err
+	}
+	return send(s.l2.Channel(s.finding), p.Marshal()), nil
+}
+
 func (s *Source) searched(payload []byte) ([]l2cap.Frame, error) {
 	if s.stage != Searching {
 		return nil, nil
@@ -524,10 +538,29 @@ func (s *Source) searched(payload []byte) ([]l2cap.Frame, error) {
 	if p.ID != sdp.PDUSearchAttributeResponse {
 		return nil, fmt.Errorf("sdp: the far end refused a search: % x", p.Params)
 	}
-	records, _, err := sdp.ParseSearchAttributeResponse(p.Params)
+	part, more, err := sdp.SplitSearchAttributeResponse(p.Params)
 	if err != nil {
 		return nil, err
 	}
+	s.gathered = append(s.gathered, part...)
+
+	// A speaker with a small SDP buffer sends its answer in parts.
+	if len(more) > 0 {
+		s.rounds++
+		if s.rounds > searchParts {
+			return nil, fmt.Errorf("sdp: the far end's answer never ended")
+		}
+		return s.search(more)
+	}
+
+	var records []sdp.Record
+	if len(s.gathered) > 0 {
+		records, err = sdp.ParseRecords(s.gathered)
+		if err != nil {
+			return nil, err
+		}
+	}
+	s.gathered = nil
 
 	var sink sdp.Record
 	for _, r := range records {
@@ -682,6 +715,7 @@ func (s *Source) Forget() {
 	s.stream.Forget()
 	s.stage = Looking
 	s.finding, s.signalling, s.transport, s.remoting = 0, 0, 0, 0
+	s.gathered, s.rounds, s.transaction = nil, 0, 0
 	s.candidates = nil
 	s.codec, s.config = avdtp.SBC{}, nil
 	s.sequence, s.timestamp = 0, 0

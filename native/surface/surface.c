@@ -47,13 +47,23 @@ extern int sf_client_check(const void *self) __asm__("_ZNK7android21SurfaceCompo
 extern void rb_incstrong(const void *self, const void *id) __asm__("_ZNK7android7RefBase9incStrongEPKv");
 extern void rb_decstrong(const void *self, const void *id) __asm__("_ZNK7android7RefBase9decStrongEPKv");
 extern void *s8_ctor(void *self, const char *s) __asm__("_ZN7android7String8C1EPKc");
+#if __ANDROID_API__ >= 28
 #if __ANDROID_API__ >= 29
-#error "Android 10 and later dropped these SurfaceControl setters for transactions"
-#elif __ANDROID_API__ >= 28
+extern void *layer_metadata(void *self) __asm__("_ZN7android13LayerMetadataC1Ev");
+extern void sf_create_(void **sret, void *client, const void *name, uint32_t w, uint32_t h, int32_t format,
+	uint32_t flags, void *parent, void *metadata)
+	__asm__("_ZN7android21SurfaceComposerClient13createSurfaceERKNS_7String8EjjijPNS_14SurfaceControlENS_13LayerMetadataE");
+static void sf_create(void **sret, void *client, const void *name, uint32_t w, uint32_t h, int32_t format, uint32_t flags) {
+	uint64_t metadata[8] = {0};
+	layer_metadata(metadata);
+	sf_create_(sret, client, name, w, h, format, flags, NULL, metadata);
+}
+#else
 extern void sf_create_(void **sret, void *client, const void *name, uint32_t w, uint32_t h, int32_t format,
 	uint32_t flags, void *parent, int32_t wtype, int32_t uid)
 	__asm__("_ZN7android21SurfaceComposerClient13createSurfaceERKNS_7String8EjjijPNS_14SurfaceControlEii");
 #define sf_create(sret, client, name, w, h, format, flags) sf_create_(sret, client, name, w, h, format, flags, NULL, 0, 0)
+#endif
 extern void *tx_copy(void *self, const void *from) __asm__("_ZN7android21SurfaceComposerClient11TransactionC1ERKS1_");
 extern int tx_apply(void *self, int sync) __asm__("_ZN7android21SurfaceComposerClient11Transaction5applyEb");
 extern void *tx_layer(void *self, void *const *sc, int32_t z)
@@ -72,10 +82,35 @@ extern int sf_info(void *const *display, void *info)
 	__asm__("_ZN7android21SurfaceComposerClient14getDisplayInfoERKNS_2spINS_7IBinderEEEPNS_11DisplayInfoE");
 extern void *tx_projection(void *self, void *const *display, uint32_t orientation, const int32_t *layers, const int32_t *frame)
 	__asm__("_ZN7android21SurfaceComposerClient11Transaction20setDisplayProjectionERKNS_2spINS_7IBinderEEEjRKNS_4RectES9_");
+#if __ANDROID_API__ >= 29
+typedef struct {
+	int32_t left, top, right, bottom;
+} rect;
+// ui::Dataspace::V0_SRGB and PIXEL_FORMAT_RGBA_8888.
+#define DATASPACE_SRGB 0x8810000
+#define FORMAT_RGBA_8888 1
+extern int ss_capture_(const void *display, int32_t dataspace, int32_t format, rect crop, uint32_t w, uint32_t h,
+	int identity, uint32_t rotation, void **out)
+	__asm__("_ZN7android16ScreenshotClient7captureERKNS_2spINS_7IBinderEEENS_8hardware8graphics6common4V1_29DataspaceENS9_11PixelFormatENS_4RectEjjbjPNS1_INS_13GraphicBufferEEE");
+static int ss_capture(const void *display, int32_t left, int32_t top, int32_t right, int32_t bottom, uint32_t w, uint32_t h,
+	int32_t min_z, int32_t max_z, int identity, uint32_t rotation, void **out) {
+	(void)min_z;
+	(void)max_z;
+	return ss_capture_(display, DATASPACE_SRGB, FORMAT_RGBA_8888, (rect){left, top, right, bottom}, w, h, identity,
+		rotation, out);
+}
+extern int gb_lock_(void *self, uint32_t usage, void **bits, int32_t *bpp, int32_t *bps)
+	__asm__("_ZN7android13GraphicBuffer4lockEjPPvPiS3_");
+static int gb_lock(void *self, uint32_t usage, void **bits) {
+	int32_t bpp = 0, bps = 0;
+	return gb_lock_(self, usage, bits, &bpp, &bps);
+}
+#else
 extern int ss_capture(const void *display, int32_t left, int32_t top, int32_t right, int32_t bottom, uint32_t w, uint32_t h,
 	int32_t min_z, int32_t max_z, int identity, uint32_t rotation, void **out)
 	__asm__("_ZN7android16ScreenshotClient7captureERKNS_2spINS_7IBinderEEENS_4RectEjjiibjPNS1_INS_13GraphicBufferEEE");
 extern int gb_lock(void *self, uint32_t usage, void **bits) __asm__("_ZN7android13GraphicBuffer4lockEjPPv");
+#endif
 extern int gb_unlock(void *self) __asm__("_ZN7android13GraphicBuffer6unlockEv");
 
 #define SW_READ_OFTEN 0x3
@@ -113,6 +148,11 @@ static void tx_init(void) {
 	const float one = 1.0f;
 	memcpy((char *)from + 0x14, &one, sizeof one);
 	from[0x28 / 4] = 0x40;
+#if __ANDROID_API__ >= 29
+	// Android 10: DisplayState is 0x3c bytes and mListenerCallbacks' max_load_factor sits at 0x3c.
+	from[0x28 / 4] = 0x3c;
+	memcpy((char *)from + 0x3c, &one, sizeof one);
+#endif
 	tx_copy(tx, from);
 }
 
@@ -174,9 +214,18 @@ extern void sf_create(void **sret, void *client, const void *name, uint32_t w, u
 	uint32_t flags) __asm__("_ZN7android21SurfaceComposerClient13createSurfaceERKNS_7String8Ejjij");
 extern int sc_layer(void *sc, uint32_t z) __asm__("_ZN7android14SurfaceControl8setLayerEj");
 #endif
+#if __ANDROID_API__ >= 29
+static void sc_clear(void *sc) { (void)sc; }
+extern void sf_internal(void **sret) __asm__("_ZN7android21SurfaceComposerClient23getInternalDisplayTokenEv");
+static void sf_display(void **sret, int id) {
+	(void)id;
+	sf_internal(sret);
+}
+#else
 extern void sc_clear(void *sc) __asm__("_ZN7android14SurfaceControl5clearEv");
-extern void sc_surface(void **sret, const void *sc) __asm__("_ZNK7android14SurfaceControl10getSurfaceEv");
 extern void sf_display(void **sret, int id) __asm__("_ZN7android21SurfaceComposerClient17getBuiltInDisplayEi");
+#endif
+extern void sc_surface(void **sret, const void *sc) __asm__("_ZNK7android14SurfaceControl10getSurfaceEv");
 #if __ANDROID_API__ < 28
 extern void sf_open(void) __asm__("_ZN7android21SurfaceComposerClient21openGlobalTransactionEv");
 extern void sf_close(int sync) __asm__("_ZN7android21SurfaceComposerClient22closeGlobalTransactionEb");

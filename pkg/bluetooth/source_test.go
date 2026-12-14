@@ -2,12 +2,14 @@ package bt
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
 	"time"
 
 	"github.com/ygelfand/libcountertop/pkg/bluetooth/avdtp"
 	"github.com/ygelfand/libcountertop/pkg/bluetooth/l2cap"
 	"github.com/ygelfand/libcountertop/pkg/bluetooth/sbc"
+	"github.com/ygelfand/libcountertop/pkg/bluetooth/sdp"
 )
 
 type far interface {
@@ -243,5 +245,79 @@ func TestARefusalStopsTheSource(t *testing.T) {
 	}
 	if source.Stage() != Configuring {
 		t.Errorf("the source moved on to %v after the refusal", source.Stage())
+	}
+}
+
+// The answer in parts of size bytes, the continuation the offset of the next.
+type splitting struct {
+	*Sink
+	size  int
+	list  []byte
+	parts int
+}
+
+func (s *splitting) Receive(f l2cap.Frame) ([]l2cap.Frame, error) {
+	ch := s.l2.Channel(f.CID)
+	if ch == nil || ch.PSM != l2cap.PSMSDP {
+		return s.Sink.Receive(f)
+	}
+	p, err := sdp.ParsePDU(f.Payload)
+	if err != nil || p.ID != sdp.PDUSearchAttributeRequest {
+		return s.Sink.Receive(f)
+	}
+	search, err := sdp.ParseSearchAttribute(p.Params)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(search.Continuation) == 0 {
+		whole, err := s.answer(p, l2cap.MTUDefault)
+		if err != nil {
+			return nil, err
+		}
+		s.list, _, err = sdp.SplitSearchAttributeResponse(whole.Params)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	from := 0
+	if len(search.Continuation) == 2 {
+		from = int(binary.BigEndian.Uint16(search.Continuation))
+	}
+	to := min(from+s.size, len(s.list))
+	params := binary.BigEndian.AppendUint16(nil, uint16(to-from))
+	params = append(params, s.list[from:to]...)
+	if to < len(s.list) {
+		params = append(params, 2)
+		params = binary.BigEndian.AppendUint16(params, uint16(to))
+	} else {
+		params = append(params, 0)
+	}
+	s.parts++
+
+	answer := sdp.PDU{
+		ID:          sdp.PDUSearchAttributeResponse,
+		Transaction: p.Transaction,
+		Params:      params,
+	}
+	return send(ch, answer.Marshal()), nil
+}
+
+func TestASpeakerThatAnswersInPartsIsFound(t *testing.T) {
+	sink := &splitting{Sink: NewSink("Speaker", l2cap.MTUDefault), size: 20}
+	source := NewSource()
+
+	first, err := source.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pump(t, source, sink, first)
+
+	if sink.parts < 2 {
+		t.Fatalf("the speaker answered in %d parts; the test needs more", sink.parts)
+	}
+	if source.Stage() != Suspended {
+		t.Fatalf("the source stopped at %v", source.Stage())
 	}
 }

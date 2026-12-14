@@ -128,6 +128,7 @@ func New(env cast.Env, o Options) *Receiver {
 			Target:   env.Video,
 			Remote:   remote{r},
 			Ready:    r.media.started,
+			Finished: r.media.drained,
 		})
 	}
 	r.hooks = hooks(env, o.BusPort)
@@ -666,6 +667,7 @@ func (r *Receiver) watch(data string) {
 	var sessions []struct {
 		MediaSessionID int          `json:"mediaSessionId"`
 		PlayerState    string       `json:"playerState"`
+		Commands       int          `json:"supportedMediaCommands"`
 		IdleReason     string       `json:"idleReason"`
 		CurrentTime    float64      `json:"currentTime"`
 		BreakStatus    *breakStatus `json:"breakStatus"`
@@ -703,6 +705,8 @@ func (r *Receiver) watch(data string) {
 		}
 		r.shown.At, r.shown.Playing = seconds(s.CurrentTime), s.PlayerState == cast.StatePlaying
 		r.shown.Break, r.shown.Breaks = r.ads.now(s.BreakStatus), r.ads.at
+		r.shown.HasNext = s.Commands&cast.CommandQueueNext != 0
+		r.shown.HasPrevious = s.Commands&cast.CommandQueuePrev != 0
 		st = r.shown
 	}
 	r.mu.Unlock()
@@ -779,11 +783,15 @@ func (m remote) Stop() error {
 
 func (m remote) Failed(err error) { m.r.media.failed(err) }
 
+func (m remote) Next() error     { return m.r.inject(cast.TypeQueueNext, nil) }
+func (m remote) Previous() error { return m.r.inject(cast.TypeQueuePrev, nil) }
+
 func (m remote) Seek(to time.Duration) error {
 	return m.r.inject(cast.TypeSeek, map[string]any{"currentTime": to.Seconds()})
 }
 
 var (
-	_ cast.Owner   = (*Receiver)(nil)
-	_ cast.Starter = (*Receiver)(nil)
+	_ cast.Owner      = (*Receiver)(nil)
+	_ cast.Starter    = (*Receiver)(nil)
+	_ urlplayer.Queue = remote{}
 )

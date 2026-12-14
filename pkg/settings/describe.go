@@ -18,6 +18,8 @@ type Field struct {
 	Min     int           `json:"min,omitempty"`
 	Max     int           `json:"max,omitempty"`
 	Choices []FieldChoice `json:"choices,omitempty"`
+	// Sound says the web page can play what this field picks.
+	Sound bool `json:"sound,omitempty"`
 }
 
 type Described interface {

@@ -125,7 +125,6 @@ func New(o Options) *App {
 		Skips:    a.skips,
 		Related:  a.related,
 		Autoplay: o.Autoplay,
-		Label:    say.T("youtube.app"),
 		Changed:  a.redraw,
 	})
 	o.Shell.Changed.Listen(a.shown)

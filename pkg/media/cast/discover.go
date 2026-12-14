@@ -23,14 +23,15 @@ const (
 type Profile struct {
 	Record  int
 	Info    int
+	Zone    int
 	Display bool
 }
 
 var (
 	// What a stock Lenovo Smart Display 10 and a Google Nest Hub both advertise.
-	SmartDisplay = Profile{Record: 231941, Info: 231429, Display: true}
-	// What a Google Home Mini advertises.
-	SmartSpeaker = Profile{Record: 199172, Info: 198660}
+	SmartDisplay = Profile{Record: 231941, Info: 231429, Zone: 229381, Display: true}
+	// What a Google Home Mini advertises; Zone from a Google Home and a Chromecast Audio.
+	SmartSpeaker = Profile{Record: 199172, Info: 198660, Zone: 196612}
 )
 
 const Version = "05"

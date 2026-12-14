@@ -20,8 +20,12 @@ type Page interface {
 
 var errNoReceiver = errors.New("cast: no web receiver is running")
 
-func Command(page func() Page) *cobra.Command {
-	cmd := control.Group("cast", "Inspect the cast receiver page", "")
+func Command(page func() Page, groups func() Groups) *cobra.Command {
+	cmd := control.Group("cast", "Inspect the cast receiver and speaker groups", "")
+	cmd.AddCommand(groupsCommand(groups))
+	if page == nil {
+		return cmd
+	}
 	show := control.Says(&cobra.Command{
 		Use:   "page",
 		Short: "The app, page, media session and playback the receiver page reports",

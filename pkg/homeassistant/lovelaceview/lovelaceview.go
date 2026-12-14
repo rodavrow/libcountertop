@@ -50,14 +50,16 @@ type Token struct {
 }
 
 type Options struct {
-	Name   string
-	Engine *engine.Host
-	Path   func() string
-	Scale  func() int
-	Theme  func() string
-	Token  func(context.Context) (Token, error)
-	Hint   func() string
-	Redraw func()
+	Name    string
+	Engine  *engine.Host
+	Path    func() string
+	Scale   func() int
+	Theme   func() string
+	Header  func() bool
+	Sidebar func() bool
+	Token   func(context.Context) (Token, error)
+	Hint    func() string
+	Redraw  func()
 }
 
 type View struct {
@@ -168,6 +170,25 @@ func (v *View) Reload(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// DevTools sends one DevTools method to the dashboard page and returns its reply.
+func (v *View) DevTools(
+	ctx context.Context,
+	method string,
+	params json.RawMessage,
+) (json.RawMessage, error) {
+	v.mu.Lock()
+	page := v.page
+	v.mu.Unlock()
+	if page == nil {
+		return nil, ErrClosed
+	}
+	var p any
+	if len(params) > 0 {
+		p = params
+	}
+	return page.Request(ctx, method, p)
 }
 
 func (v *View) Retry() {
@@ -311,6 +332,25 @@ func (v *View) fit(at ui.Rect) {
 	}
 }
 
+func (v *View) Resting(on bool) {
+	v.mu.Lock()
+	page := v.page
+	v.mu.Unlock()
+	if page != nil {
+		answer(page, fmt.Sprintf("countertopResting(%t)", on))
+	}
+}
+
+func (v *View) chromeScript() string {
+	header := v.o.Header != nil && v.o.Header()
+	sidebar := v.o.Sidebar != nil && v.o.Sidebar()
+	return fmt.Sprintf(
+		"window.countertopHeader = %t; window.countertopSidebar = %t;",
+		header,
+		sidebar,
+	)
+}
+
 func (v *View) themeScript() string {
 	name := ""
 	if v.o.Theme != nil {
@@ -370,6 +410,7 @@ func (v *View) session(ctx context.Context) error {
 		{"Page.enable", nil},
 		{"Runtime.addBinding", map[string]any{"name": binding}},
 		{"Runtime.addBinding", map[string]any{"name": focus}},
+		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": v.chromeScript()}},
 		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": bridge}},
 		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": v.themeScript()}},
 	} {

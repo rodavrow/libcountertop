@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/libp2p/zeroconf/v2"
 
 	"github.com/ygelfand/libcountertop/pkg/hook"
 	mdns "github.com/ygelfand/libcountertop/pkg/network/advertise"
+	"github.com/ygelfand/libcountertop/pkg/network/mdnswatch"
 	sharedpeer "github.com/ygelfand/libcountertop/pkg/network/peer"
 	"github.com/ygelfand/libcountertop/pkg/runtime/safe"
 )
@@ -23,9 +23,6 @@ const (
 	domain  = "local."
 	proto   = "1"
 	ttl     = 120
-	listen  = 4 * time.Second
-	every   = 30 * time.Second
-	missed  = 6
 )
 
 type Peer = sharedpeer.Peer
@@ -37,15 +34,23 @@ type Judge interface {
 type Discovery struct {
 	identity Identity
 	judge    Judge
+	watch    *mdnswatch.Watcher
 	Changed  hook.Hook[struct{}]
 	Found    hook.Hook[Peer]
 	Lost     hook.Hook[Peer]
 	mu       sync.Mutex
 	peers    map[string]Peer
+	instance map[string]string
 }
 
 func New(identity Identity, judge Judge) *Discovery {
-	return &Discovery{identity: identity, judge: judge, peers: map[string]Peer{}}
+	return &Discovery{
+		identity: identity,
+		judge:    judge,
+		watch:    mdnswatch.New(service),
+		peers:    map[string]Peer{},
+		instance: map[string]string{},
+	}
 }
 func (d *Discovery) Name() string { return "discovery" }
 
@@ -60,6 +65,7 @@ func (d *Discovery) Peers() []Peer {
 	d.mu.Unlock()
 	for i := range out {
 		out[i].Standing = d.judge.Standing(out[i].ID)
+		d.seen(&out[i])
 	}
 	slices.SortFunc(
 		out,
@@ -80,11 +86,11 @@ func (d *Discovery) PeerNames() []string {
 
 func (d *Discovery) Touch(id string) {
 	d.mu.Lock()
-	if p, ok := d.peers[id]; ok {
-		p.Seen = time.Now()
-		d.peers[id] = p
-	}
+	instance, ok := d.instance[id]
 	d.mu.Unlock()
+	if ok {
+		d.watch.Touch(instance)
+	}
 }
 
 func (d *Discovery) Find(id string) (Peer, bool) {
@@ -94,8 +100,21 @@ func (d *Discovery) Find(id string) (Peer, bool) {
 	p = clonePeer(p)
 	if ok {
 		p.Standing = d.judge.Standing(id)
+		d.seen(&p)
 	}
 	return p, ok
+}
+
+func (d *Discovery) seen(p *Peer) {
+	d.mu.Lock()
+	instance, ok := d.instance[p.ID]
+	d.mu.Unlock()
+	if !ok {
+		return
+	}
+	if e, ok := d.watch.Find(instance); ok {
+		p.Seen = e.Seen
+	}
 }
 
 func (d *Discovery) Run(ctx context.Context) error {
@@ -104,14 +123,17 @@ func (d *Discovery) Run(ctx context.Context) error {
 	advertised := make(chan struct{})
 	safe.Go("discovery advertise", func() { defer close(advertised); d.advertise(ctx) })
 	defer func() { cancel(); <-advertised }()
-	for {
-		d.sweep(ctx, self)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(every):
-		}
+	stops := []func(){
+		d.watch.Found.Listen(func(e mdnswatch.Entry) { d.saw(e, self) }),
+		d.watch.Changed.Listen(func(e mdnswatch.Entry) { d.saw(e, self) }),
+		d.watch.Lost.Listen(d.lost),
 	}
+	defer func() {
+		for _, stop := range stops {
+			stop()
+		}
+	}()
+	return d.watch.Run(ctx)
 }
 
 func record(p Peer) []string {
@@ -149,74 +171,47 @@ func (d *Discovery) advertise(ctx context.Context) {
 		return srv.Shutdown, nil
 	})
 }
-func (d *Discovery) sweep(ctx context.Context, self string) {
-	ctx, cancel := context.WithTimeout(ctx, listen)
-	defer cancel()
-	entries := make(chan *zeroconf.ServiceEntry, 8)
-	done := make(chan struct{})
-	safe.Go("discovery browse", func() {
-		defer close(done)
-		if err := zeroconf.Browse(ctx, service, domain, entries); err != nil {
-			slog.Debug("countertop browse", "err", err)
-		}
-	})
-	now := time.Now()
-	for {
-		var e *zeroconf.ServiceEntry
-		select {
-		case <-ctx.Done():
-			<-done
-			d.expire(now)
-			return
-		case <-done:
-			d.expire(now)
-			return
-		case next, ok := <-entries:
-			if !ok {
-				<-done
-				d.expire(now)
-				return
-			}
-			e = next
-		}
-
-		p := parse(e, now)
-		if p.ID == "" || p.ID == self {
-			continue
-		}
-		d.mu.Lock()
-		_, known := d.peers[p.ID]
-		d.peers[p.ID] = p
-		d.mu.Unlock()
-		if !known {
-			slog.Info("peer found", "name", p.Name, "model", p.Model, "addrs", p.Addrs)
-			d.Found.Emit(clonePeer(p))
-			d.Changed.Emit(struct{}{})
-		}
+func (d *Discovery) saw(e mdnswatch.Entry, self string) {
+	p := parse(e)
+	if p.ID == "" || p.ID == self {
+		return
 	}
-}
-
-func (d *Discovery) expire(now time.Time) {
-	gone := now.Add(-missed * every)
 	d.mu.Lock()
-	var lost []Peer
-	for k, p := range d.peers {
-		if p.Seen.Before(gone) {
-			lost = append(lost, p)
-			delete(d.peers, k)
-		}
-	}
+	_, known := d.peers[p.ID]
+	d.peers[p.ID] = p
+	d.instance[p.ID] = e.Instance
 	d.mu.Unlock()
-	for _, p := range lost {
-		slog.Info("peer lost", "name", p.Name)
-		d.Lost.Emit(p)
-	}
-	if len(lost) > 0 {
+	if !known {
+		slog.Info("peer found", "name", p.Name, "model", p.Model, "addrs", p.Addrs)
+		d.Found.Emit(clonePeer(p))
 		d.Changed.Emit(struct{}{})
 	}
 }
 
-func parse(e *zeroconf.ServiceEntry, now time.Time) Peer {
+func (d *Discovery) lost(e mdnswatch.Entry) {
+	d.mu.Lock()
+	var gone []Peer
+	for id, instance := range d.instance {
+		if instance != e.Instance {
+			continue
+		}
+		if p, ok := d.peers[id]; ok {
+			gone = append(gone, p)
+		}
+		delete(d.peers, id)
+		delete(d.instance, id)
+	}
+	d.mu.Unlock()
+	for _, p := range gone {
+		slog.Info("peer lost", "name", p.Name)
+		d.Lost.Emit(p)
+	}
+	if len(gone) > 0 {
+		d.Changed.Emit(struct{}{})
+	}
+}
+
+func parse(e mdnswatch.Entry) Peer {
 	txt := map[string]string{}
 	for _, kv := range e.Text {
 		k, v, _ := strings.Cut(kv, "=")
@@ -229,10 +224,12 @@ func parse(e *zeroconf.ServiceEntry, now time.Time) Peer {
 		Board:   txt["board"],
 		Project: txt["project"],
 		Version: txt["version"],
-		Host:    strings.TrimSuffix(e.HostName, "."),
-		Addrs:   append(append([]net.IP(nil), e.AddrIPv4...), e.AddrIPv6...),
+		Host:    e.Host,
 		Port:    e.Port,
-		Seen:    now,
+		Seen:    e.Seen,
+	}
+	for _, a := range e.Addrs {
+		p.Addrs = append(p.Addrs, net.IP(a.AsSlice()))
 	}
 	if c := txt["caps"]; c != "" {
 		p.Caps = strings.Split(c, ",")

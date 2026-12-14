@@ -381,7 +381,7 @@ func (c *Conversation) dispatch(e event) {
 
 	case evHeard:
 		if e.text != "" {
-			slog.Info("heard", "slot", c.slot+1, "text", e.text)
+			slog.Debug("heard", "slot", c.slot+1, "text", e.text)
 			c.log.Heard(e.text)
 			c.said = e.text
 			c.show()
@@ -392,7 +392,7 @@ func (c *Conversation) dispatch(e event) {
 		}
 
 	case evReplyText:
-		slog.Info("replying", "slot", c.slot+1, "text", e.text)
+		slog.Debug("replying", "slot", c.slot+1, "text", e.text)
 		c.log.Replied(e.text)
 		c.answer = e.text
 		c.show()

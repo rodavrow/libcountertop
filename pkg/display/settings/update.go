@@ -17,6 +17,8 @@ type Updates interface {
 	Channels() []string
 	Channel() string
 	Choose(channel string)
+	Source() string
+	SetSource(source string)
 	CheckLater()
 	InstallLater()
 	Offer() firmware.Offer
@@ -44,22 +46,32 @@ func (p *BasicPages) Update() *shell.Page {
 				Options: labels,
 				Level:   max(slices.Index(channels, u.Channel()), 0),
 			},
-			{
-				Glyph: gogui.IconSync,
-				Label: say.T("update.check"),
-				Value: UpdateSays(offer),
-				Dim:   checking,
-			},
 		}
 		acts := []func(int){
 			nil,
 			func(i int) { u.Choose(channels[i]) },
-			func(int) {
-				if !checking {
-					u.CheckLater()
-				}
-			},
 		}
+		if u.Channel() == firmware.ChannelCustom {
+			rows = append(rows, menu.Row{
+				Label: say.T("update.setting.source"),
+				Hint:  say.T("update.setting.source.help"),
+				Kind:  menu.Field,
+				Value: u.Source(),
+				Save:  u.SetSource,
+			})
+			acts = append(acts, nil)
+		}
+		rows = append(rows, menu.Row{
+			Glyph: gogui.IconSync,
+			Label: say.T("update.check"),
+			Value: UpdateSays(offer),
+			Dim:   checking,
+		})
+		acts = append(acts, func(int) {
+			if !checking {
+				u.CheckLater()
+			}
+		})
 		if offer.Finding == firmware.Available {
 			rows = append(rows, menu.Row{
 				Glyph: gogui.IconDownload,
