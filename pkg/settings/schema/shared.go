@@ -52,7 +52,6 @@ type Shared struct {
 	Jellyfin        Jellyfin        `json:"jellyfin,omitzero"`
 	Twitch          Twitch          `json:"twitch,omitzero"`
 	IPTV            IPTV            `json:"iptv,omitzero"`
-	WebApp          WebApp          `json:"web_app"`
 }
 
 func DefaultShared() Shared {
@@ -93,7 +92,6 @@ func DefaultShared() Shared {
 		Voice:      DefaultVoice(),
 		Wake:       DefaultWake(),
 		Weather:    DefaultWeather(),
-		WebApp:     DefaultWebApp(),
 	}
 }
 
@@ -164,7 +162,6 @@ type Sections[C any] struct {
 	Jellyfin        storage.Binding[C, Jellyfin]
 	Twitch          storage.Binding[C, Twitch]
 	IPTV            storage.Binding[C, IPTV]
-	WebApp          storage.Binding[C, WebApp]
 }
 
 func NewSections[C any](store func() *storage.Store[C], shared func(*C) *Shared) Sections[C] {
@@ -233,7 +230,6 @@ func NewSections[C any](store func() *storage.Store[C], shared func(*C) *Shared)
 			shared,
 			func(s *Shared) *Jellyfin { return &s.Jellyfin },
 		),
-		WebApp: bind(store, shared, func(s *Shared) *WebApp { return &s.WebApp }),
 	}
 }
 

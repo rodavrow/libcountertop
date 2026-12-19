@@ -65,7 +65,6 @@ const (
 	AppThermostat = "thermostat"
 	AppTimers     = "timers"
 	AppTV         = "tv"
-	AppWeb        = "web"
 	AppYouTube    = "youtube"
 	AppIPTV       = "iptv"
 )

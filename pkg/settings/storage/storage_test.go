@@ -100,3 +100,34 @@ func TestFailedWriteDoesNotPublishTheChange(t *testing.T) {
 		t.Fatal("published a failed update", s.Get())
 	}
 }
+
+// A setting removed from the schema (such as the old web_app) can still be in a device's saved
+// file: loading must keep the other values, and the next save drops the stale key.
+func TestKeyOfARemovedSettingIsIgnoredAndDroppedOnSave(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "state")
+	raw := []byte(`{"enabled":true,"count":3,"web_app":{"url":"http://tv.lan","scale":100}}`)
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Load(path, config{}, copyConfig)
+	if err != nil {
+		t.Fatalf("load with a removed key: %v", err)
+	}
+	if got := s.Get(); !got.Enabled || got.Count != 3 {
+		t.Fatalf("loaded %+v, want enabled and count 3", got)
+	}
+	if err = s.Update(func(c *config) { c.Count = 4 }); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]json.RawMessage
+	if err = json.Unmarshal(saved, &keys); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := keys["web_app"]; ok {
+		t.Fatalf("saved file still has web_app: %s", saved)
+	}
+}

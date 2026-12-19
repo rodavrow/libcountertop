@@ -167,7 +167,8 @@ func (a *App) keyboard(w *gogui.Window, covering *Screen) gogui.View {
 		Palette: a.ui.Palette(),
 		Kit:     a.ui.Kit(),
 	}
-	if page := a.typingPage(covering); !a.ui.Editor.Typing(w) && page != nil {
+	if !a.ui.Editor.Typing(w) && a.pageTyping(covering) {
+		page := a.o.Lovelace.Home
 		opts.Cancel, opts.OnCancel = say.T("keyboard.hide"), page.Hide
 		opts.Save, opts.OnSave = say.T("keyboard.enter"), func() { page.Press(gogui.KeyEnter) }
 		opts.Type, opts.Press = page.Type, page.Press
