@@ -95,6 +95,8 @@ const (
 	statePlaying = "playing"
 )
 
+const clockWait = 30 * time.Second
+
 func (p *Player) Name() string { return "sendspin" }
 
 func (p *Player) Entities() []esphome.Entity {
@@ -300,6 +302,10 @@ func (p *Player) Run(ctx context.Context) error {
 	defer unwatch()
 	defer p.stop()
 
+	if !p.options.Clock.WaitSet(ctx, clockWait) {
+		slog.Info("starting sendspin before the clock is set", "waited", clockWait)
+	}
+
 	for {
 		p.settle(ctx)
 
@@ -397,6 +403,7 @@ type Media interface {
 }
 type Clock interface {
 	WatchSteps(func(time.Duration)) func()
+	WaitSet(ctx context.Context, most time.Duration) bool
 }
 type Queue interface {
 	Ahead(nowplaying.Now) []nowplaying.Track

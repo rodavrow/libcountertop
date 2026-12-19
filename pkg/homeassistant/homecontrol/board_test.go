@@ -124,18 +124,17 @@ func TestAreaTapTurnsOffWhenAnyIsOn(t *testing.T) {
 	expect(t, calls, sent{"light.turn_on", "light.k2"})
 }
 
-func TestViewOnlyWithoutControl(t *testing.T) {
+func TestPickedEntitiesToggleWithoutTheDashboardTab(t *testing.T) {
 	b, calls := testBoard(t)
 	if err := testHome.Pick("lights", config.HomePick{All: true}); err != nil {
 		t.Fatal(err)
 	}
 	areas, _ := b.Tiles(lights())
-	b.ToggleArea(areas[0])
 	b.ToggleEntity(areas[0].Tiles[0])
 	select {
-	case got := <-calls:
-		t.Errorf("sent %+v with control off", got)
-	case <-time.After(100 * time.Millisecond):
+	case <-calls:
+	case <-time.After(time.Second):
+		t.Fatal("a picked light did not toggle with its dashboard tab off")
 	}
 }
 

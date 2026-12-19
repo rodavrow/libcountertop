@@ -29,6 +29,16 @@ func NewTable() *Table {
 			},
 			func(c *schema.Apps) *[]string { return &c.Dock },
 		),
+		ids(
+			Setting{
+				Name:     "hidden",
+				Group:    Group,
+				ID:       "app_hidden",
+				Icon:     "mdi:eye-off",
+				NoEntity: true,
+			},
+			func(c *schema.Apps) *[]string { return &c.Hidden },
+		),
 		setting.Pick(
 			Setting{
 				Name:     "icons",

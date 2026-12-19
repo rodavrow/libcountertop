@@ -870,7 +870,9 @@ func (u *unplugged) Read(ctx context.Context, out []int16) (int, error) {
 	return u.p.Read(out)
 }
 
-func (u *unplugged) Picture() playback.Picture { return u.p.Video(u.Width, u.Height) }
+func (u *unplugged) Picture() playback.Picture {
+	return u.p.Video(playback.H264, u.Width, u.Height)
+}
 
 func (u *unplugged) fail(err error) {
 	u.p.Fail(err)

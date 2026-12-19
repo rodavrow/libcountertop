@@ -35,53 +35,40 @@ func (a *Apps) Screens(look *widgets.UI) func(shell.View) *navigation.Screen {
 	}
 }
 
-// grid lays a section's tiles out: side wide and tall high, gap apart.
 type grid struct {
 	cols            int
 	side, tall, gap float32
+	icon, name      float32
 }
 
-// tallShare is a tile's height to its width: the icon, then the name and star in a line.
-const tallShare = 0.82
+const (
+	tileWideInText = 6.5
+	iconInText     = 1.6
+	nameLines      = 2
+	lineTall       = 1.3
+)
 
-// columnsFor is how many columns the icon size starts from on a screen this wide.
-func columnsFor(width float32, icons schema.AppIcons) int {
-	per := float32(3.4)
+func iconScale(icons schema.AppIcons) float32 {
 	switch icons {
 	case schema.AppIconsSmall:
-		per = 2.8
+		return 0.8
 	case schema.AppIconsLarge:
-		per = 4.2
+		return 1.3
 	}
-	return max(3, int(width/(style.Reach()*per)))
+	return 1
 }
 
-func gridOf(width float32, cols int) grid {
+func gridFor(width float32, icons schema.AppIcons) grid {
+	name := gogui.CurrentTheme().Cfg.TextStyleDef.Size
+	scale := iconScale(icons)
+	icon := name * iconInText * scale
+	box := icon * 2
 	gap := style.Reach() * 0.2
+	want := max(box*1.4, name*tileWideInText*scale)
+	cols := max(3, int((width+gap)/(want+gap)))
 	side := (width - gap*float32(cols-1)) / float32(cols)
-	return grid{cols: cols, side: side, tall: side * tallShare, gap: gap}
-}
-
-// mostColumns is as small as tiles get to fit everything.
-const mostColumns = 9
-
-// fitted is the grid for the sections: as large as the icon size allows, smaller until
-// every section fits the room, never past mostColumns.
-func fitted(width, room, heading float32, icons schema.AppIcons, counts []int) grid {
-	g := gridOf(width, columnsFor(width, icons))
-	for g.cols < mostColumns && g.need(heading, counts) > room {
-		g = gridOf(width, g.cols+1)
-	}
-	return g
-}
-
-// need is how tall the sections stand: each a heading, then its rows of tiles.
-func (g grid) need(heading float32, counts []int) float32 {
-	var all float32
-	for _, n := range counts {
-		all += heading + g.gap + g.height(n) + g.gap
-	}
-	return all
+	tall := box + name*lineTall*nameLines + gap*2
+	return grid{cols: cols, side: side, tall: tall, gap: gap, icon: icon, name: name}
 }
 
 func (g grid) cell(n int) ui.Rect {
@@ -144,7 +131,6 @@ func (g grid) drop(from int, dx, dy float32, count int) int {
 
 func (a *Apps) body(w *gogui.Window, look *widgets.UI) gogui.View {
 	width := widgets.PageWidth(w)
-	_, vh := w.WindowSize()
 	list := a.List()
 	c := a.options.Settings.Read()
 
@@ -159,7 +145,6 @@ func (a *Apps) body(w *gogui.Window, look *widgets.UI) gogui.View {
 		in  []App
 	}
 	var sections []shown
-	var counts []int
 	for at, grp := range groups(c) {
 		var in []App
 		for _, app := range list {
@@ -169,12 +154,9 @@ func (a *Apps) body(w *gogui.Window, look *widgets.UI) gogui.View {
 		}
 		if len(in) > 0 {
 			sections = append(sections, shown{grp, at, in})
-			counts = append(counts, len(in))
 		}
 	}
-	headingTall := heading.Size * 1.5
-	room := float32(vh) - 2*gogui.PadLarge - title.Size*1.4 - style.Reach()*0.8
-	g := fitted(width, room, headingTall, c.Icons, counts)
+	g := gridFor(width, c.Icons)
 
 	content := []gogui.View{gogui.Label(say.T("apps.title"), title)}
 	for _, sh := range sections {
@@ -239,7 +221,7 @@ func (a *Apps) section(
 		if len(cells) == target {
 			cells = append(cells, g.blank())
 		}
-		cells = append(cells, a.tile(look, app, colour, g.side, g.tall))
+		cells = append(cells, a.tile(look, app, colour, g, 1))
 	}
 	if len(cells) == target {
 		cells = append(cells, g.blank())
@@ -251,7 +233,7 @@ func (a *Apps) section(
 		at.X += int(d.dx - (wide-g.side)/2)
 		at.Y += int(d.dy - (high-g.tall)/2)
 		at.W, at.H = int(wide), int(high)
-		tiles = append(tiles, widgets.Placed(at, a.tile(look, in[d.from], colour, wide, high)))
+		tiles = append(tiles, widgets.Placed(at, a.tile(look, in[d.from], colour, g, lift)))
 	}
 	return gogui.Column(gogui.ContainerCfg{
 		ID:      "apps-" + string(sec),
@@ -274,24 +256,30 @@ func (a *Apps) section(
 
 // tile is a launcher icon: a rounded square in its section's colour, the dock star on
 // its corner, and the app's name under it.
-// tile is a launcher icon: a rounded square in its section's colour, then the app's
-// name with the dock star beside it.
-func (a *Apps) tile(look *widgets.UI, app App, colour theme.Color, side, tall float32) gogui.View {
+func (a *Apps) tile(
+	look *widgets.UI,
+	app App,
+	colour theme.Color,
+	g grid,
+	scale float32,
+) gogui.View {
 	pal := look.Palette()
 	docked := a.Docked(app.ID)
 	mark := gogui.IconStarO
 	if docked {
 		mark = gogui.IconStar
 	}
+	side, tall := g.side*scale, g.tall*scale
 
-	box := min(side*0.52, tall*0.62)
 	icon := gogui.CurrentTheme().TextStyleIconLarge
 	icon.Family = icons.Family
 	icon.Color = widgets.Color(colour)
-	icon.Size = box * 0.5
+	icon.Size = g.icon * scale
+	box := icon.Size * 2
 
 	name := gogui.CurrentTheme().Cfg.TextStyleDef
-	name.Size = min(side*0.11, tall*0.14)
+	name.Size = g.name * scale
+	name.Align = gogui.TextAlignCenter
 
 	starStyle := gogui.CurrentTheme().TextStyleIconLarge
 	starStyle.Color = widgets.Color(pal.Muted)
@@ -300,9 +288,12 @@ func (a *Apps) tile(look *widgets.UI, app App, colour theme.Color, side, tall fl
 	}
 	starStyle.Size = name.Size
 	star := look.Presses.Pressable(gogui.Row, gogui.ContainerCfg{
-		ID:      "app-star-" + app.ID,
-		Padding: gogui.PadAll(name.Size * 0.35),
-		Content: []gogui.View{gogui.Label(mark, starStyle)},
+		ID:          "app-star-" + app.ID,
+		Float:       true,
+		FloatAnchor: gogui.FloatTopRight,
+		FloatTieOff: gogui.FloatTopRight,
+		Padding:     gogui.PadAll(name.Size * 0.35),
+		Content:     []gogui.View{gogui.Label(mark, starStyle)},
 	}, func(e gogui.EventCtx) {
 		a.SetDocked(app.ID, !docked)
 		e.Consume()
@@ -319,25 +310,20 @@ func (a *Apps) tile(look *widgets.UI, app App, colour theme.Color, side, tall fl
 		Color:   widgets.Color(colour.Blend(pal.Surface, 0.78)),
 		Content: []gogui.View{glyph(app, icon)},
 	})
-	line := gogui.Row(gogui.ContainerCfg{
-		Sizing:  gogui.FitFit,
-		Padding: gogui.NoPadding,
-		VAlign:  gogui.VAlignMiddle,
-		Content: []gogui.View{gogui.Label(app.Label(), name), star},
-	})
+	label := gogui.Text(gogui.TextCfg{Text: app.Label(), TextStyle: name, Mode: gogui.TextModeWrap})
 
 	return look.Presses.Inked(gogui.Column, gogui.ContainerCfg{
 		ID:      "app-" + app.ID,
 		Width:   side,
 		Height:  tall,
 		Sizing:  gogui.FixedFixed,
-		Padding: gogui.NoPadding,
+		Padding: gogui.PadAll(g.gap * scale),
 		HAlign:  gogui.HAlignCenter,
-		VAlign:  gogui.VAlignMiddle,
-		Spacing: gogui.SpacingPx(tall * 0.05),
+		VAlign:  gogui.VAlignTop,
+		Spacing: gogui.SpacingPx(g.gap * scale * 0.5),
 		Radius:  gogui.RadiusPx(side * 0.1),
 		Clip:    true,
-		Content: []gogui.View{square, line},
+		Content: []gogui.View{square, label, star},
 	}, widgets.Color(pal.Text), func(gogui.EventCtx) {
 		if !a.settling() {
 			app.Open()

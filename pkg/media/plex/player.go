@@ -36,7 +36,6 @@ type Player struct {
 	mu      sync.Mutex
 	player  *urlplayer.Player
 	playing *playing
-	failed  *Item
 }
 
 type playing struct {
@@ -50,10 +49,15 @@ type playing struct {
 func NewPlayer(o PlayerOptions) *Player { return &Player{o: o} }
 
 func (p *Player) Play(lib *Library, it Item, from time.Duration) error {
+	err := p.play(lib, it, from)
+	if err != nil {
+		p.o.Output.Failed(err)
+	}
+	return err
+}
+
+func (p *Player) play(lib *Library, it Item, from time.Duration) error {
 	p.stopReporting(Stopped)
-	p.mu.Lock()
-	p.failed = nil
-	p.mu.Unlock()
 	session := newSession()
 	asking, done := context.WithTimeout(context.Background(), callTime)
 	s, err := lib.Stream(asking, it, p.o.Decoder, session)
@@ -135,15 +139,6 @@ func (p *Player) Starting() (Item, bool) {
 	return now.item, true
 }
 
-func (p *Player) Failed() (Item, bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.failed == nil {
-		return Item{}, false
-	}
-	return *p.failed, true
-}
-
 func (p *Player) finished() {
 	p.mu.Lock()
 	if p.playing != nil {
@@ -169,9 +164,6 @@ func (p *Player) follow(ctx context.Context, player *urlplayer.Player, now *play
 				return
 			}
 			slog.Warn("plex play", "item", now.item.RatingKey, "err", err)
-			p.mu.Lock()
-			p.failed = &now.item
-			p.mu.Unlock()
 			p.stopReporting(Stopped)
 			return
 		}

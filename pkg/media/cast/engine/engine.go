@@ -17,6 +17,7 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/network/releases"
 	"github.com/ygelfand/libcountertop/pkg/runtime/payload"
 	"github.com/ygelfand/libcountertop/pkg/runtime/safe"
+	tz "github.com/ygelfand/libcountertop/pkg/timezone"
 )
 
 const (
@@ -105,15 +106,19 @@ func session(ctx context.Context, o Options) error {
 	if err := wipe(tmp, ""); err != nil {
 		return err
 	}
+	env := []string{
+		"CAST_ENGINE_STATE=" + o.State,
+		"WAYLAND_DISPLAY=" + o.Display,
+		"XDG_RUNTIME_DIR=" + filepath.Dir(o.Display),
+	}
+	if zone := tz.Name(); zone != "" {
+		env = append(env, "TZ="+zone)
+	}
 	p, err := payload.Start(payload.Command{
 		Path: filepath.Join(o.Root, "chromium.sh"),
 		Args: append(launchArgs(o.Port, o.Args, o.Quiet), "about:blank"),
-		Env: []string{
-			"CAST_ENGINE_STATE=" + o.State,
-			"WAYLAND_DISPLAY=" + o.Display,
-			"XDG_RUNTIME_DIR=" + filepath.Dir(o.Display),
-		},
-		Log: "cast engine",
+		Env:  env,
+		Log:  "cast engine",
 		Mounts: []payload.Mount{
 			{Source: etc, Target: target},
 			{Source: "tmpfs", Target: tmp, Type: "tmpfs", Data: scratch},

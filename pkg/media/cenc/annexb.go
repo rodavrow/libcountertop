@@ -3,6 +3,7 @@ package cenc
 import (
 	"encoding/binary"
 	"fmt"
+	"slices"
 )
 
 var startCode = []byte{0, 0, 0, 1}
@@ -13,7 +14,7 @@ func (t Track) AnnexB(s Sample) ([]byte, []Subsample, error) {
 	}
 	var head []byte
 	if s.Key {
-		for _, p := range append(append([][]byte{}, t.SPS...), t.PPS...) {
+		for _, p := range slices.Concat(t.VPS, t.SPS, t.PPS) {
 			head = append(append(head, startCode...), p...)
 		}
 	}

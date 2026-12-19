@@ -2,9 +2,11 @@ package timezone
 
 import (
 	"log/slog"
+	"sync"
 
 	esphome "github.com/ygelfand/go-esphome-device"
 
+	"github.com/ygelfand/libcountertop/pkg/hook"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 	tz "github.com/ygelfand/libcountertop/pkg/timezone"
 )
@@ -19,6 +21,10 @@ type PolicyOptions struct {
 type Policy struct {
 	options PolicyOptions
 	Select  *esphome.Select
+	Changed hook.Hook[string]
+
+	mu      sync.Mutex
+	applied string
 }
 
 func NewPolicy(options PolicyOptions) *Policy {
@@ -63,6 +69,14 @@ func (p *Policy) Restore() {
 	p.Select.Set(Label(c.Chosen))
 	if err := tz.Use(Spec(c)); err != nil {
 		slog.Warn("could not use the saved time zone", "err", err)
+	}
+	now := tz.Current()
+	p.mu.Lock()
+	changed := now != p.applied
+	p.applied = now
+	p.mu.Unlock()
+	if changed {
+		p.Changed.Emit(now)
 	}
 }
 

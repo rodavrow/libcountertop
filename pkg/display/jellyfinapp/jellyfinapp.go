@@ -59,7 +59,6 @@ type App struct {
 	query    string
 	pause    *time.Timer
 	trail    []string
-	failed   string
 	starting string
 	view     string
 	genre    string
@@ -254,7 +253,7 @@ func (a *App) show(it jellyfin.Item) {
 
 func (a *App) play(it jellyfin.Item, resume bool) {
 	a.mu.Lock()
-	a.starting, a.failed = it.RatingKey, ""
+	a.starting = it.RatingKey
 	a.mu.Unlock()
 	a.redraw()
 	safe.Go("jellyfin play", func() {
@@ -264,9 +263,6 @@ func (a *App) play(it jellyfin.Item, resume bool) {
 		}
 		a.mu.Lock()
 		a.starting = ""
-		if err != nil {
-			a.failed = it.RatingKey
-		}
 		a.mu.Unlock()
 		a.redraw()
 	})

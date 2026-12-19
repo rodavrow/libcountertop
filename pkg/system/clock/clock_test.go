@@ -1,6 +1,7 @@
 package clock
 
 import (
+	"context"
 	"errors"
 	"net"
 	"testing"
@@ -133,6 +134,44 @@ func TestOnlyStepsReachStepWatchers(t *testing.T) {
 	}
 	if steps[0] < 59*time.Minute || steps[0] > 61*time.Minute {
 		t.Errorf("step reported as %v, want about an hour", steps[0])
+	}
+}
+
+func TestWaitSetReturnsOnceTheClockIsSet(t *testing.T) {
+	watch(t)
+	c := newClock(Options{})
+
+	got := make(chan bool, 1)
+	go func() { got <- c.WaitSet(context.Background(), time.Minute) }()
+	_ = c.accept(time.Hour, precise, "test")
+	select {
+	case ok := <-got:
+		if !ok {
+			t.Error("WaitSet said the clock was not set after a sync")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("WaitSet did not return after a sync")
+	}
+
+	if !c.WaitSet(context.Background(), time.Minute) {
+		t.Error("WaitSet waited on a clock that was already set")
+	}
+}
+
+func TestWaitSetGivesUpAfterItsBound(t *testing.T) {
+	c := newClock(Options{})
+	start := time.Now()
+	if c.WaitSet(context.Background(), 20*time.Millisecond) {
+		t.Error("WaitSet said an unset clock was set")
+	}
+	if waited := time.Since(start); waited > 5*time.Second {
+		t.Errorf("WaitSet waited %v past a 20 ms bound", waited)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if c.WaitSet(ctx, time.Minute) {
+		t.Error("WaitSet said an unset clock was set after its context ended")
 	}
 }
 

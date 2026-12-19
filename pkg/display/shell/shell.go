@@ -55,6 +55,10 @@ type Shell struct {
 
 	guard func(then func())
 
+	floating              View
+	previousFloating      View
+	previousFloatingEnded time.Time
+
 	Changed hook.Hook[Change]
 	Redrawn hook.Hook[struct{}]
 }
@@ -345,6 +349,54 @@ func (s *Shell) Remove(v View) {
 	}
 	s.mu.Unlock()
 	s.changed()
+}
+
+func (s *Shell) ShowFloating(v View) {
+	s.mu.Lock()
+	s.floating = v
+	s.mu.Unlock()
+	s.Redraw()
+}
+
+func (s *Shell) StopFloating(v View) {
+	s.mu.Lock()
+	stopped := s.floating == v
+	if stopped {
+		s.floating = nil
+	}
+	s.mu.Unlock()
+	if stopped {
+		s.Redraw()
+	}
+}
+
+func (s *Shell) FloatingEndedUnclosed(v View) {
+	s.mu.Lock()
+	ended := s.floating == v
+	if ended {
+		s.floating, s.previousFloating, s.previousFloatingEnded = nil, v, time.Now()
+	}
+	s.mu.Unlock()
+	if ended {
+		s.Redraw()
+	}
+}
+
+func (s *Shell) PreviousFloating(within time.Duration) View {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v := s.previousFloating
+	s.previousFloating = nil
+	if v == nil || time.Since(s.previousFloatingEnded) > within {
+		return nil
+	}
+	return v
+}
+
+func (s *Shell) Floating() View {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.floating
 }
 
 func (s *Shell) Pop() {

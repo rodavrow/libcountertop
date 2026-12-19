@@ -1,27 +1,29 @@
 module github.com/ygelfand/libcountertop
 
-go 1.27.0
+go 1.27.3
 
 require (
 	charm.land/huh/v2 v2.0.3
 	charm.land/lipgloss/v2 v2.0.1
 	filippo.io/cpace v0.0.0-20210101143347-24d601e2e469
 	github.com/Sendspin/sendspin-go v1.8.2
-	github.com/abema/go-mp4 v1.7.3
+	github.com/abema/go-mp4 v1.7.4
 	github.com/antzucaro/matchr v0.0.0-20221106193745-7bed6ef61ef9
-	github.com/asticode/go-astits v1.16.0
+	github.com/asticode/go-astits v1.17.0
 	github.com/at-wat/ebml-go v0.19.4
 	github.com/beevik/ntp v1.5.0
-	github.com/bluenviron/gohlslib/v2 v2.4.5
-	github.com/bluenviron/mediacommon/v2 v2.9.5
+	github.com/bluenviron/gohlslib/v2 v2.4.9
+	github.com/bluenviron/mediacommon/v2 v2.10.1
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/dop251/goja v0.0.0-20260311135729-065cd970411c
+	github.com/gen2brain/aac v0.2.1
 	github.com/gen2brain/jpegn v0.6.2
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/go-gui-org/go-glyph v1.29.3
 	github.com/go-gui-org/go-gui v0.100.0
 	github.com/gopacket/gopacket v1.7.7
 	github.com/gorilla/websocket v1.5.3
+	github.com/gravity-zero/ac3go v0.0.0-20261007223721-c900a36ba623
 	github.com/hajimehoshi/go-mp3 v0.3.4
 	github.com/huatuo-ai/go-pcap v0.0.0-20261024150547-bf02efa66c5d
 	github.com/insomniacslk/dhcp v0.0.0-20260901064844-234b97448fae
@@ -45,10 +47,10 @@ require (
 	github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c
 	github.com/srwiley/rasterx v0.0.0-20220730225603-2ab79fcdd4ef
 	github.com/tfriedel6/canvas v0.12.1
-	github.com/tphakala/go-aac v0.7.0
+	github.com/tphakala/go-aac v0.7.1
 	github.com/ulikunitz/xz v0.5.17
 	github.com/ygelfand/go-esphome-device v0.0.24
-	github.com/ygelfand/plexgo v0.31.7
+	github.com/ygelfand/plexgo v0.31.8
 	github.com/ygelfand/reolinkproxy v0.0.0-20261026000641-3a2fddcfed4f
 	github.com/zserge/microwakeword v0.0.0-20260330234603-bfaf3840114e
 	golang.org/x/crypto v0.59.0
@@ -65,6 +67,7 @@ require (
 require (
 	charm.land/bubbles/v2 v2.0.0 // indirect
 	charm.land/bubbletea/v2 v2.0.2 // indirect
+	github.com/Masterminds/semver/v3 v3.5.0 // indirect
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
 	github.com/asticode/go-astikit v0.30.0 // indirect
 	github.com/atotto/clipboard v0.1.4 // indirect
@@ -83,6 +86,7 @@ require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/flynn/noise v1.1.0 // indirect
+	github.com/gen2brain/demux v0.1.2 // indirect
 	github.com/go-pdf/fpdf v0.9.0 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible // indirect
 	github.com/go-text/typesetting v0.3.5 // indirect
@@ -121,7 +125,7 @@ require (
 	github.com/sirupsen/logrus v1.9.3 // indirect
 	github.com/spf13/pflag v1.0.10 // indirect
 	github.com/tdewolff/parse/v2 v2.25.0 // indirect
-	github.com/tphakala/simd v1.9.0 // indirect
+	github.com/tphakala/simd v1.11.0 // indirect
 	github.com/u-root/uio v0.0.0-20230220225925-ffce2a382923 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/xo/terminfo v0.0.0-20220910002029-abceb7e1c41e // indirect

@@ -2,13 +2,27 @@ package hls
 
 import (
 	"bytes"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/bluenviron/gohlslib/v2/pkg/playlist"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/mpeg4audio"
+
+	mediacodec "github.com/ygelfand/libcountertop/pkg/media/codec"
 )
 
 func rate(f float64) *float64 { return &f }
+
+func TestOnlyLayerThreeMPEGAudioIsPlayed(t *testing.T) {
+	if err := layerThree([]byte{0xff, 0xfb, 0x90, 0x64, 0x00}); err != nil {
+		t.Errorf("a Layer III header refused: %v", err)
+	}
+	err := layerThree([]byte{0xff, 0xfd, 0x90, 0x04, 0x00})
+	if !errors.Is(err, mediacodec.ErrUnplayable) || !strings.Contains(err.Error(), "Layer 2") {
+		t.Errorf("a Layer II header: %v, want it unplayable naming Layer 2", err)
+	}
+}
 
 func TestPickTakesTheRichestPlayableVariantWithinLimits(t *testing.T) {
 	vs := []*playlist.MultivariantVariant{
@@ -89,15 +103,5 @@ func TestPackedAudioGivesItsTimestampAndFrames(t *testing.T) {
 	); err != nil || len(pkts) != 2 ||
 		!bytes.Equal(pkts[1].AU, []byte{4, 5}) {
 		t.Fatalf("%d frames, %v", len(pkts), err)
-	}
-}
-
-func TestMonoIsDoubledToStereo(t *testing.T) {
-	got := stereo([]byte{1, 0, 0xff, 0xff}, 1)
-	want := []int16{1, 1, -1, -1}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("got %v", got)
-		}
 	}
 }

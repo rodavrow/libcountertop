@@ -12,10 +12,23 @@ type Media struct {
 	Mini       bool          `json:"mini"`
 	Background bool          `json:"background"`
 	Autoplay   bool          `json:"autoplay"`
+
+	PictureSize int `json:"picture_size"`
 }
 
+const (
+	DefaultPictureSize = 30
+	MaxPictureSize     = 50
+)
+
 func DefaultMedia() Media {
-	return Media{DuckDB: ducking.DefaultDB, Buttons: ButtonsDynamic, Player: PlayerFull, Mini: true}
+	return Media{
+		DuckDB:      ducking.DefaultDB,
+		Buttons:     ButtonsDynamic,
+		Player:      PlayerFull,
+		Mini:        true,
+		PictureSize: DefaultPictureSize,
+	}
 }
 
 type PlayerStart string

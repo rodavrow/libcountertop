@@ -254,10 +254,13 @@ apps:
   setting:
     icons:
       _: "Dimensione icone"
-      help: "Quanto grandi sono le icone nella schermata App; si rimpiccioliscono se le app non ci stanno tutte"
+      help: "Quanto grandi sono le icone nella schermata App"
     dock:
       _: App nel dock
       help: ID delle app nel dock, separati da virgole, nell'ordine delle app
+    hidden:
+      _: App nascoste
+      help: ID delle app escluse dall'elenco delle app e dal dock, separati da virgole
     order:
       _: Ordine app
       help: ID delle app elencate per prime, separati da virgole, in quest'ordine; le altre seguono
@@ -298,6 +301,9 @@ assistants:
     gemini:
       _: Parola di attivazione Gemini
       help: Offre la parola di attivazione "Hey Google", scaricando il modello quando scelta
+    follow_up_chime:
+      _: Suono di seguito
+      help: Riproduce il suono di attivazione quando torna ad ascoltare dopo una risposta
     known_voices:
       _: Solo voci riconosciute
       help: Avvia una richiesta solo se la parola di attivazione corrisponde a un profilo vocale registrato
@@ -916,6 +922,43 @@ controls:
     _: Posizione dock
     hide: Nascondi dock dopo
   volume: Posizione pannello volume
+customdashboards:
+  group:
+    dashboard: Dashboard {{.N}}
+  on_screen: '{{.Page}} ({{.Screen}})'
+  option:
+    dashboard:
+      none: Nessuna
+      tessera: Tessera
+    icon:
+      default: Predefinita
+    view:
+      first: Prima vista
+  page: Pagina {{.N}}
+  screen:
+    dashboard: Dashboard
+    landscape: Orizzontale
+    portrait: Verticale
+  setting:
+    app:
+      _: ID app
+      help: ID per l'azione di apertura app, lettere minuscole, cifre, - e _; vuoto usa {{.ID}}
+    dashboard:
+      _: Dashboard
+      help: Dashboard di Home Assistant o Tessera che l'app apre; Nessuna rimuove l'app
+    icon:
+      _: Icona
+      help: Icona in App e nel dock; Predefinita usa {{.Icon}}
+    name:
+      _: Nome
+      help: Nome dell'app in App e nel dock
+    tessera:
+      _: Supporta le pagine Tessera senza la dashboard Tessera selezionata
+    view:
+      _: Vista
+      help: Vista della dashboard o pagina di Tessera da aprire; vuoto apre la prima
+  tessera_page: Pagina Tessera
+  title: Dashboard personalizzate
 dashboard:
   title: Dashboard
 datetime:
@@ -1027,6 +1070,7 @@ doorbell:
     chime: Suono campanello
     door:
       events: Campanello {{.N}} sorgente eventi
+      full_duplex: Campanello {{.N}} audio full duplex
       name: Campanello {{.N}} nome
       talk: Campanello {{.N}} sorgente audio bidirezionale
       video: Campanello {{.N}} sorgente video
@@ -1090,6 +1134,9 @@ doorbell:
       events:
         _: Eventi
         help: 'Origine degli eventi del campanello: Reolink, ONVIF, Home Assistant o auto'
+      full_duplex:
+        _: Audio full duplex
+        help: Continua a sentire il visitatore mentre parli. Potrebbe verificarsi un effetto eco.
       name:
         _: Nome
         help: Nome della porta mostrato come titolo dei suoi avvisi e della vista dal vivo
@@ -1197,6 +1244,9 @@ features:
   groups:
     _: Gruppi di altoparlanti
     hint: Riproduci nei gruppi di altoparlanti di Google Home
+  iptv:
+    _: IPTV
+    hint: Server e account
   jellyfin:
     _: Jellyfin
     hint: Server e accesso
@@ -1700,6 +1750,55 @@ ink:
   red: Rosso
   theme: Tema
   violet: Viola
+iptv:
+  all: Tutti i canali
+  app: IPTV
+  connecting: Connessione al server IPTV…
+  empty: Nessun canale qui
+  expires: L'account scade
+  find: Cerca canali
+  group:
+    iptv: IPTV
+  allmovies: Tutti i film
+  allshows: Tutte le serie
+  cast: 'Cast: {{.Names}}'
+  director: 'Regia: {{.Name}}'
+  episode: 'Episodio {{.N}}'
+  findmovies: Cerca film
+  findshows: Cerca serie
+  hours: '{{.N}} h'
+  hours_minutes: '{{.H}} h {{.M}} min'
+  kinds: '{{.N}} categorie'
+  live: TV in diretta
+  minutes: '{{.N}} min'
+  movies: Film
+  none: Ancora niente qui
+  play: Riproduci
+  season: 'Stagione {{.N}}'
+  series: Serie TV
+  noaccount: Inserisci server, nome utente e password IPTV nelle Impostazioni
+  noguide: Nessuna guida
+  nothing: Nessun canale trovato
+  refused: Il server IPTV ha rifiutato questo account
+  setting:
+    password:
+      _: Password
+      help: Password del tuo account IPTV
+    server:
+      _: Server
+      help: Indirizzo del server Xtream Codes del tuo fornitore IPTV, per esempio tv.example.com:8080; senza schema si usa http
+    username:
+      _: Nome utente
+      help: Nome utente del tuo account IPTV
+  starting: avvio…
+  status:
+    _: Stato
+    connecting: Connessione…
+    noaccount: Nessun account impostato
+    ready: Connesso
+    refused: Account rifiutato
+    unreachable: Server non raggiungibile
+  unreachable: Server IPTV non raggiungibile
 jellyfin:
   app: Jellyfin
   asking: Richiesta del codice di accesso…
@@ -1750,7 +1849,6 @@ jellyfin:
     signing: Accesso in corso…
     unreachable: Server non raggiungibile
     noserver: Nessun server impostato
-  cantplay: Non è possibile riprodurlo qui
   empty: Ancora niente qui
   episode: S{{.S}} E{{.E}}
   episodes: '{{.N}} episodi'
@@ -1920,6 +2018,9 @@ media:
     mini:
       _: Mini lettore
       help: Mostra una piccola barra del lettore durante la riproduzione quando nessuna pagina è aperta
+    picture_size:
+      _: Picture-in-picture
+      help: Larghezza del video ridotto, in percentuale del lato lungo dello schermo; 0 per disattivare
     player:
       _: Lettore all'avvio
       help: Se all'avvio della riproduzione si apre la scheda completa del lettore
@@ -1986,6 +2087,7 @@ music:
     radio: Stazione radio
     track: Brano
   library: Libreria
+  mine: Qui
   next: Riproduci dopo
   none: Nessun altoparlante di Music Assistant
   nothing: Niente qui
@@ -2205,7 +2307,6 @@ player:
 plex:
   app: Plex
   asking: Richiesta del codice di accesso…
-  cantplay: Non è possibile riprodurlo qui
   connecting: Connessione a Plex…
   empty: Ancora niente qui
   episode: S{{.S}} E{{.E}}
@@ -2923,7 +3024,6 @@ twitch:
     rating: Valutazione
     played: Ultima visione
     runtime: Durata
-  cantplay: Non è possibile riprodurlo qui
   empty: Ancora niente qui
   episode: S{{.S}} E{{.E}}
   fromstart: Riproduci dall'inizio

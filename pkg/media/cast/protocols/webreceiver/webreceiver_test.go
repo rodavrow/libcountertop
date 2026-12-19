@@ -197,7 +197,8 @@ func TestThePageAsksWhatThePlayerPlays(t *testing.T) {
 		{"", `video/mp4; codecs="hvc1.1.6.L93.B0"; width=1280; height=720`, "true"},
 		{"", `video/mp4; codecs="hvc1.2.4.L93.B0"; width=1280; height=720`, "false"},
 		{"&feed=1", `video/mp4; codecs="hvc1.1.6.L93.B0"; width=1280; height=720`, "true"},
-		{"&sealed=1", `video/mp4; codecs="hvc1.1.6.L93.B0"; width=1280; height=720`, "false"},
+		{"&sealed=1", `video/mp4; codecs="hvc1.1.6.L93.B0"; width=1280; height=720`, "true"},
+		{"&sealed=1", `video/mp4; codecs="hvc1.2.4.L93.B0"; width=1280; height=720`, "false"},
 		{"&sealed=1", `video/mp4; codecs="avc1.64001f"; width=1280; height=720`, "true"},
 	} {
 		typ, want := c.typ, c.want

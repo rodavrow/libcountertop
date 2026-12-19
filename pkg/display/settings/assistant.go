@@ -334,6 +334,11 @@ func (p *AssistantPages) Slot(slot int) *shell.Page {
 					On:    saved.WakeScreen,
 				},
 				{
+					Label: say.T("assistants.setting.follow_up_chime"),
+					Kind:  menu.Toggle,
+					On:    !saved.QuietFollowUp,
+				},
+				{
 					Label: say.T("assistants.setting.known_voices"),
 					Kind:  menu.Toggle,
 					On:    saved.KnownVoices,
@@ -347,6 +352,7 @@ func (p *AssistantPages) Slot(slot int) *shell.Page {
 				p.open(func() shell.View { return p.Delivery(slot) }),
 				nil,
 				p.wakeScreen(slot, !saved.WakeScreen),
+				p.followUpChime(slot, saved.QuietFollowUp),
 				p.knownVoices(slot, !saved.KnownVoices),
 			}
 		},
@@ -508,6 +514,17 @@ func (p *AssistantPages) wakeScreen(slot int, on bool) func(int) {
 			func(w *config.WakeWord) { w.WakeScreen = on },
 		); err != nil {
 			slog.Error("saving wake the screen failed", "slot", slot+1, "err", err)
+		}
+	}
+}
+
+func (p *AssistantPages) followUpChime(slot int, on bool) func(int) {
+	return func(int) {
+		if err := p.options.Preferences.Word(
+			slot,
+			func(w *config.WakeWord) { w.QuietFollowUp = !on },
+		); err != nil {
+			slog.Error("saving the follow-up chime failed", "slot", slot+1, "err", err)
 		}
 	}
 }

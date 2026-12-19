@@ -42,6 +42,7 @@ var blocked = map[string]bool{
 	"wake":                true,
 	"sleep":               true,
 	"motion":              true,
+	"list_pages":          true,
 }
 
 const clockPattern = `^([01][0-9]|2[0-3]):[0-5][0-9]$`
@@ -68,6 +69,7 @@ type Relay struct {
 	client   *firmware.Client
 	entities []esphome.Entity
 	actions  []*esphome.Action
+	services map[string]*api.ListEntitiesServicesResponse
 	standby  *esphome.Switch
 	apply    map[uint32]func(proto.Message)
 	calls    map[uint32]chan *api.ExecuteServiceResponse
@@ -111,6 +113,8 @@ func (r *Relay) Run(ctx context.Context) error {
 
 func (r *Relay) Port() int { return r.opts.Port }
 
+func (r *Relay) Word() string { return r.opts.Word }
+
 func (r *Relay) Standby() bool {
 	r.mu.Lock()
 	s := r.standby
@@ -121,6 +125,7 @@ func (r *Relay) forget() {
 	r.mu.Lock()
 	had := len(r.entities) > 0 || len(r.actions) > 0
 	r.client, r.entities, r.actions, r.standby, r.shape = nil, nil, nil, nil, ""
+	r.services = nil
 	r.mu.Unlock()
 	if had {
 		r.opts.Changed()
@@ -199,6 +204,7 @@ func (r *Relay) mirror(c *firmware.Client, listed []proto.Message) {
 	var (
 		entities []esphome.Entity
 		acts     []*esphome.Action
+		services = map[string]*api.ListEntitiesServicesResponse{}
 		standby  *esphome.Switch
 		apply    = map[uint32]func(proto.Message){}
 		shape    []string
@@ -334,6 +340,7 @@ func (r *Relay) mirror(c *firmware.Client, listed []proto.Message) {
 			}
 			add(o, "o", id)
 		case *api.ListEntitiesServicesResponse:
+			services[m.Name] = m
 			if blocked[m.Name] {
 				continue
 			}
@@ -344,6 +351,7 @@ func (r *Relay) mirror(c *firmware.Client, listed []proto.Message) {
 	r.mu.Lock()
 	changed := strings.Join(shape, ",") != r.shape
 	r.client, r.entities, r.actions, r.standby = c, entities, acts, standby
+	r.services = services
 	r.apply, r.shape = apply, strings.Join(shape, ",")
 	r.calls = map[uint32]chan *api.ExecuteServiceResponse{}
 	r.mu.Unlock()

@@ -87,6 +87,32 @@ func videoInit(timescale uint32) []byte {
 	return initWith(timescale, encv)
 }
 
+var (
+	hevcVPSUnit = []byte{0x40, 0x01, 0x0c}
+	hevcSPSUnit = []byte{0x42, 0x01, 0x01}
+	hevcPPSUnit = []byte{0x44, 0x01, 0xc1}
+)
+
+func hevcInit() []byte {
+	entry := make([]byte, 78)
+	binary.BigEndian.PutUint16(entry[24:], 1920)
+	binary.BigEndian.PutUint16(entry[26:], 1080)
+	hvcc := make([]byte, 22)
+	hvcc[0], hvcc[21] = 1, 0xfc|3
+	hvcc = append(hvcc, 3)
+	for _, set := range []struct {
+		kind byte
+		unit []byte
+	}{{hevcVPS, hevcVPSUnit}, {hevcSPS, hevcSPSUnit}, {hevcPPS, hevcPPSUnit}} {
+		hvcc = append(hvcc, set.kind)
+		hvcc = append(hvcc, u16(1)...)
+		hvcc = append(hvcc, u16(uint16(len(set.unit)))...)
+		hvcc = append(hvcc, set.unit...)
+	}
+	encv := mbox("encv", entry, mbox("hvcC", hvcc), sinf("hvc1"))
+	return initWith(90000, encv)
+}
+
 func audioInit() []byte {
 	entry := make([]byte, 28)
 	binary.BigEndian.PutUint16(entry[16:], 2)
@@ -212,6 +238,47 @@ func TestAVideoInitReadsItsProtectionAndParameterSets(t *testing.T) {
 	if len(tr.SPS) != 1 || !bytes.Equal(tr.SPS[0], sps) || len(tr.PPS) != 1 ||
 		!bytes.Equal(tr.PPS[0], pps) {
 		t.Errorf("parameter sets %x %x", tr.SPS, tr.PPS)
+	}
+}
+
+func TestAnHEVCInitReadsItsParameterSets(t *testing.T) {
+	tr, err := ParseInit(hevcInit())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr.Format != "hvc1" || tr.Scheme != SchemeCENC || tr.LengthSize != 4 {
+		t.Errorf("track %s scheme %q len %d", tr.Format, tr.Scheme, tr.LengthSize)
+	}
+	for _, c := range []struct {
+		name string
+		got  [][]byte
+		want []byte
+	}{{"VPS", tr.VPS, hevcVPSUnit}, {"SPS", tr.SPS, hevcSPSUnit}, {"PPS", tr.PPS, hevcPPSUnit}} {
+		if len(c.got) != 1 || !bytes.Equal(c.got[0], c.want) {
+			t.Errorf("%s %x, want %x", c.name, c.got, c.want)
+		}
+	}
+}
+
+func TestAnHEVCKeyPictureStartsWithItsVPSSPSAndPPS(t *testing.T) {
+	tr, err := ParseInit(hevcInit())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Sample{Data: nal(0x26, 0x01, 9, 9), Key: true, Encrypted: true}
+	out, subs, err := tr.AnnexB(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []byte
+	for _, unit := range [][]byte{hevcVPSUnit, hevcSPSUnit, hevcPPSUnit} {
+		want = append(append(want, startCode...), unit...)
+	}
+	if !bytes.HasPrefix(out, want) {
+		t.Errorf("key picture starts %x, want %x", out[:len(want)], want)
+	}
+	if len(subs) != 1 || int(subs[0].Clear) != len(want) {
+		t.Errorf("subsamples %+v, want the %d bytes of parameter sets clear", subs, len(want))
 	}
 }
 

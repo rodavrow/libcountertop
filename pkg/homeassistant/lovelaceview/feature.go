@@ -323,22 +323,41 @@ func (f *Feature) themes() []setting.Option {
 func (f *Feature) views(
 	dashboard func(schema.Lovelace) schema.LovelaceDashboard,
 ) func() []setting.Option {
-	return func() []setting.Option {
-		want := string(dashboard(f.o.Settings.Read()))
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		for _, d := range f.list.Dashboards {
-			if d.Path != want {
-				continue
-			}
-			out := make([]setting.Option, 0, len(d.Views))
-			for _, v := range d.Views {
-				out = append(out, setting.Option{Value: v.Path, Label: v.Title})
-			}
-			return out
+	return func() []setting.Option { return f.Views(string(dashboard(f.o.Settings.Read()))) }
+}
+
+// Dashboards are Home Assistant's dashboards, as setting choices.
+func (f *Feature) Dashboards() []setting.Option { return f.dashboards() }
+
+// Views are one dashboard's views, as setting choices.
+func (f *Feature) Views(dashboard string) []setting.Option {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, d := range f.list.Dashboards {
+		if d.Path != dashboard {
+			continue
 		}
-		return nil
+		out := make([]setting.Option, 0, len(d.Views))
+		for _, v := range d.Views {
+			out = append(out, setting.Option{Value: v.Path, Label: v.Title})
+		}
+		return out
 	}
+	return nil
+}
+
+// View is another dashboard page, signed in and drawn like the home one.
+func (f *Feature) View(name string, path func() string) *View {
+	return NewView(Options{
+		Name:   name,
+		Engine: f.o.Engine,
+		Path:   path,
+		Scale:  func() int { return f.o.Settings.Read().Scale },
+		Theme:  func() string { return string(f.o.Settings.Read().Theme) },
+		Token:  f.token,
+		Hint:   f.hint,
+		Redraw: f.o.Redraw,
+	})
 }
 
 func (f *Feature) table() *setting.Table[schema.Lovelace] {

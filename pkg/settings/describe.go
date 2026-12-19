@@ -35,13 +35,15 @@ func (c *Controls[T]) Fields() []Field {
 			ID:      s.Object(c.Table.Domain),
 			Name:    s.Name,
 			Title:   s.Title(),
-			Group:   c.Table.Title(s.Group),
 			Kind:    s.Kind.String(),
 			Example: s.Example(),
 			Help:    s.Help(),
 			Unit:    s.Unit,
 			Min:     s.Min,
 			Max:     s.Max,
+		}
+		if s.Group != "" {
+			f.Group = c.Table.Title(s.Group)
 		}
 		if s.Kind == Secret {
 			f.Value = s.Visible(&at)

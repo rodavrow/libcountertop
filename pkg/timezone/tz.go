@@ -39,6 +39,19 @@ func Current() string {
 	return time.Local.String()
 }
 
+func Name() string {
+	spec := Current()
+	if spec == "" {
+		return ""
+	}
+	for _, z := range Zones() {
+		if z.Spec == spec {
+			return z.Name
+		}
+	}
+	return spec
+}
+
 // Go consults the footer rules only after the last transition.
 const (
 	magic   = "TZif"

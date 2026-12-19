@@ -38,7 +38,7 @@ func (t *track) openSealed(ctx context.Context, soundLane, videoLane int) error 
 	k.Begin(t.at)
 	var lanes sync.WaitGroup
 	if v := t.feed.lane(videoLane); videoLane >= 0 && v.cenc != nil && v.video && t.screen {
-		t.picture = k.Video(v.width, v.height)
+		t.picture = k.Video(v.config.codec, v.width, v.height)
 		lanes.Go(func() {
 			t.follow(ctx, k, videoLane, *v.cenc, func(tr cenc.Track, s cenc.Sample) error {
 				return k.Picture(ctx, tr, s)

@@ -31,7 +31,8 @@ func FeaturesPage(read func() []Feature, push func(shell.View)) *shell.Page {
 			"features.mealie":    8,
 			"features.plex":      9,
 			"features.jellyfin":  10,
-			"features.streamhub": 11,
+			"features.iptv":      11,
+			"features.streamhub": 12,
 		}
 		slices.SortStableFunc(all, func(a, b Feature) int {
 			return cmp.Or(cmp.Compare(order[a.Key], order[b.Key]), cmp.Compare(a.Key, b.Key))

@@ -97,6 +97,52 @@ func TestAFrameIsOneWellFormedBatch(t *testing.T) {
 	}
 }
 
+func TestACutReplacesWhatWasDrawnBeneathIt(t *testing.T) {
+	s := &sink{}
+	w := gui.SimpleWindow("test", 320, 200, &app{}, func(w *gui.Window) {
+		w.SetView(func(*gui.Window) gui.View {
+			return gui.Column(gui.ContainerCfg{
+				Sizing: gui.FillFill,
+				Color:  gui.Color{R: 0x20, A: 0xff},
+				Content: []gui.View{gui.Column(gui.ContainerCfg{
+					Width:  100,
+					Height: 50,
+					Sizing: gui.FixedFixed,
+					Shader: Cut(),
+					Content: []gui.View{gui.Column(gui.ContainerCfg{
+						Width:  20,
+						Height: 20,
+						Sizing: gui.FixedFixed,
+						Color:  gui.Color{G: 0xff, A: 0xff},
+					})},
+				})},
+			})
+		})
+	})
+	r, err := New(s, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Config.OnInit(w)
+	if _, err := r.Render(w); err != nil {
+		t.Fatal(err)
+	}
+	runs := s.frames[0].runs
+	var kinds []uint32
+	for i := 0; i < len(runs); i += runWords {
+		kinds = append(kinds, runs[i])
+	}
+	cut := -1
+	for i, k := range kinds {
+		if k == slotSolid|runReplace {
+			cut = i
+		}
+	}
+	if cut <= 0 || cut == len(kinds)-1 || kinds[cut+1] != slotSolid {
+		t.Fatalf("runs %x: want a replacing run after the page and before what sits on it", kinds)
+	}
+}
+
 func TestPackedParamsUnpackToRadiusAndThickness(t *testing.T) {
 	p := packParams(12.25, 1.5)
 	radius := float32(int(p/4096)) / 4

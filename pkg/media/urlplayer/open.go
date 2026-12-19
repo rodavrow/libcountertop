@@ -4,16 +4,20 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ygelfand/libcountertop/pkg/fetch"
 )
 
 const (
-	chunk = 256 << 10
-	ahead = 4
+	chunk     = 4 << 20
+	ahead     = 4
+	mostAhead = 64 << 20
+	leadTime  = 30 * time.Second
 )
 
 type stream struct {
@@ -52,6 +56,16 @@ func open(ctx context.Context, client *http.Client, url string, from int64) (str
 	}
 	resp.Body.Close()
 	return stream{}, fmt.Errorf("urlplayer: fetching %s: %s", url, resp.Status)
+}
+
+func (s stream) window(length time.Duration) {
+	if s.ranged == nil || s.size <= 0 || length <= 0 {
+		return
+	}
+	rate := float64(s.size) / length.Seconds()
+	bytes := min(max(int64(rate*leadTime.Seconds()), ahead*chunk), mostAhead)
+	s.ranged.SetWindow(bytes)
+	slog.Debug("the url player reads ahead", "bytes", bytes, "rate", int64(rate), "length", length)
 }
 
 func total(contentRange string) int64 {

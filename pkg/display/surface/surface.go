@@ -107,16 +107,18 @@ type PCM struct {
 }
 
 const (
-	VP9  = 1
-	AVC  = 2
-	HEVC = 3
-	VP8  = 4
+	VP9   = 1
+	AVC   = 2
+	HEVC  = 3
+	VP8   = 4
+	MPEG4 = 5
 )
 
 const (
 	SampleKey = 1 << iota
 	SampleEnd
 	SampleHide
+	SampleConfig
 )
 
 type Played struct {
@@ -403,6 +405,8 @@ func MIME(codec uint32) string {
 		return "video/hevc"
 	case VP8:
 		return "video/x-vnd.on2.vp8"
+	case MPEG4:
+		return "video/mp4v-es"
 	}
 	return ""
 }

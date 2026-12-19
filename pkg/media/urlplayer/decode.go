@@ -5,18 +5,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"mime"
 	"time"
 
-	gomp3 "github.com/hajimehoshi/go-mp3"
-	"github.com/mewkiz/flac"
-	"github.com/pion/opus"
-	aacpcm "github.com/tphakala/go-aac/pcm"
-
+	"github.com/ygelfand/libcountertop/pkg/audio/stereo"
+	mediacodec "github.com/ygelfand/libcountertop/pkg/media/codec"
 	"github.com/ygelfand/libcountertop/pkg/media/webm"
 )
 
@@ -27,13 +23,13 @@ const (
 	WAV      = "wav"
 	Matroska = "matroska"
 	MP4      = "mp4"
+	AVI      = "avi"
 
 	opusRate   = 48000
-	opusFrame  = 5760
 	readFrames = 4096
 )
 
-var errUnplayable = errors.New("urlplayer: not a format this plays")
+var errUnplayable = mediacodec.ErrUnplayable
 
 type decoder interface {
 	rate() int
@@ -48,6 +44,8 @@ func sniff(head []byte, contentType string) string {
 		return FLAC
 	case len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "WAVE":
 		return WAV
+	case len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "AVI ":
+		return AVI
 	case bytes.HasPrefix(head, []byte{0x1a, 0x45, 0xdf, 0xa3}):
 		return Matroska
 	case len(head) >= 8 && string(head[4:8]) == "ftyp":
@@ -73,6 +71,8 @@ func sniff(head []byte, contentType string) string {
 		return Matroska
 	case "video/mp4", "audio/mp4", "audio/x-m4a", "audio/m4a", "video/quicktime":
 		return MP4
+	case "video/x-msvideo", "video/avi", "video/msvideo":
+		return AVI
 	case "application/vnd.apple.mpegurl",
 		"application/x-mpegurl",
 		"audio/mpegurl",
@@ -82,14 +82,28 @@ func sniff(head []byte, contentType string) string {
 	return ""
 }
 
+func sent(contentType string, size int64, peeked int) string {
+	kind := contentType
+	if kind == "" {
+		kind = "no content type"
+	}
+	switch {
+	case size >= 0:
+		return fmt.Sprintf("%s, %d bytes", kind, size)
+	case peeked == 0:
+		return kind + ", 0 bytes"
+	}
+	return kind + ", length unknown"
+}
+
 func newDecoder(ctx context.Context, format string, r *bufio.Reader) (decoder, error) {
 	switch format {
 	case MP3:
-		return mp3Decoder(r)
+		return opened(mediacodec.MP3Stream, r)
 	case AAC:
-		return aacDecoder(r)
+		return opened(mediacodec.ADTSStream, r)
 	case FLAC:
-		return flacDecoder(r)
+		return opened(mediacodec.FLACStream, r)
 	case WAV:
 		return wavDecoder(r)
 	case Matroska:
@@ -128,6 +142,13 @@ func (d *s16) next() ([]int16, error) {
 }
 
 func stereo16(b []byte, channels int) []int16 {
+	if channels > 2 {
+		samples := make([]float32, len(b)/2)
+		for i := range samples {
+			samples[i] = float32(int16(binary.LittleEndian.Uint16(b[2*i:]))) / 32768
+		}
+		return stereo.Fold(samples, stereo.Wave(channels))
+	}
 	frames := len(b) / (2 * channels)
 	out := make([]int16, 2*frames)
 	for i := range frames {
@@ -139,23 +160,6 @@ func stereo16(b []byte, channels int) []int16 {
 		out[2*i], out[2*i+1] = l, r
 	}
 	return out
-}
-
-func mp3Decoder(r io.Reader) (decoder, error) {
-	d, err := gomp3.NewDecoder(r)
-	if err != nil {
-		return nil, fmt.Errorf("urlplayer: mp3: %w", err)
-	}
-	return &s16{r: d, channels: 2, hz: d.SampleRate()}, nil
-}
-
-func aacDecoder(r io.Reader) (decoder, error) {
-	d, err := aacpcm.NewDecoder(r)
-	if err != nil {
-		return nil, fmt.Errorf("urlplayer: aac: %w", err)
-	}
-	info := d.Info()
-	return &s16{r: d, channels: info.Channels, hz: info.SampleRate}, nil
 }
 
 type wav struct {
@@ -219,41 +223,6 @@ func wavHeader(r *bufio.Reader) (wavFormat, error) {
 	}
 }
 
-type flacFrames struct {
-	s     *flac.Stream
-	shift int
-}
-
-func flacDecoder(r io.Reader) (decoder, error) {
-	s, err := flac.New(r)
-	if err != nil {
-		return nil, fmt.Errorf("urlplayer: flac: %w", err)
-	}
-	return &flacFrames{s: s, shift: int(s.Info.BitsPerSample) - 16}, nil
-}
-
-func (d *flacFrames) rate() int { return int(d.s.Info.SampleRate) }
-
-func (d *flacFrames) next() ([]int16, error) {
-	f, err := d.s.ParseNext()
-	if err != nil {
-		return nil, err
-	}
-	n := int(f.BlockSize)
-	out := make([]int16, 2*n)
-	right := min(1, len(f.Subframes)-1)
-	for i := range n {
-		l, r := f.Subframes[0].Samples[i], f.Subframes[right].Samples[i]
-		if d.shift > 0 {
-			l, r = l>>d.shift, r>>d.shift
-		} else if d.shift < 0 {
-			l, r = l<<-d.shift, r<<-d.shift
-		}
-		out[2*i], out[2*i+1] = int16(l), int16(r)
-	}
-	return out, nil
-}
-
 type matroska struct {
 	demux *webm.Reader
 	from  int64
@@ -275,38 +244,6 @@ func matroskaDecoder(ctx context.Context, r io.Reader) (decoder, error) {
 		return nil, err
 	}
 	return m, nil
-}
-
-func opusFrames() (func([]byte) ([]int16, error), int, error) {
-	dec, err := opus.NewDecoderWithOutput(opusRate, 2)
-	if err != nil {
-		return nil, 0, fmt.Errorf("urlplayer: opus: %w", err)
-	}
-	buf := make([]int16, opusFrame*2)
-	return func(data []byte) ([]int16, error) {
-		got, err := dec.DecodeToInt16(data, buf)
-		if err != nil {
-			return nil, err
-		}
-		return append([]int16(nil), buf[:got*2]...), nil
-	}, opusRate, nil
-}
-
-func aacFrames(config []byte) (func([]byte) ([]int16, error), int, error) {
-	dec, err := aacpcm.NewRawDecoder(config)
-	if err != nil {
-		return nil, 0, fmt.Errorf("urlplayer: aac: %w", err)
-	}
-	var buf []byte
-	channels := dec.Channels()
-	return func(data []byte) ([]int16, error) {
-		out, _, err := dec.DecodeFrame(buf[:0], data)
-		if err != nil {
-			return nil, err
-		}
-		buf = out
-		return stereo16(out, channels), nil
-	}, dec.SampleRate(), nil
 }
 
 func (m *matroska) rate() int { return m.hz }

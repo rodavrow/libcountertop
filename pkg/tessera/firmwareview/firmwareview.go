@@ -16,6 +16,7 @@ import (
 	backend "github.com/ygelfand/libcountertop/pkg/display/gogui"
 	"github.com/ygelfand/libcountertop/pkg/display/theme"
 	"github.com/ygelfand/libcountertop/pkg/display/ui"
+	"github.com/ygelfand/libcountertop/pkg/hook"
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 	"github.com/ygelfand/libcountertop/pkg/tessera/firmware"
 	"github.com/ygelfand/libcountertop/pkg/tessera/firmwarerelay"
@@ -51,6 +52,8 @@ type look struct {
 }
 
 type View struct {
+	Running hook.Hook[bool]
+
 	opts   Options
 	live   *backend.Live
 	motion *motion
@@ -58,6 +61,8 @@ type View struct {
 	mu        sync.Mutex
 	runs      []*run
 	front     *run
+	home      bool
+	kept      bool
 	preferred string
 	turning   bool
 	down      bool
@@ -81,13 +86,20 @@ func New(o Options) *View {
 func (v *View) On() bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	return v.home && v.front != nil
+}
+
+func (v *View) Runs() bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	return v.front != nil
 }
 
 func (v *View) Rests() bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.front != nil && v.front.screen.Relay != nil && v.front.screen.Relay.Standby()
+	return v.home && v.front != nil && v.front.screen.Relay != nil &&
+		v.front.screen.Relay.Standby()
 }
 
 func (v *View) relays() []*firmwarerelay.Relay {
@@ -102,18 +114,51 @@ func (v *View) relays() []*firmwarerelay.Relay {
 	return out
 }
 
-func (v *View) Set(on bool) {
+func (v *View) Set(on bool) { v.change(func() { v.home = on }) }
+
+func (v *View) Keep(on bool) { v.change(func() { v.kept = on }) }
+
+func (v *View) change(set func()) {
+	v.mu.Lock()
+	was := v.front != nil
+	set()
+	v.apply()
+	now := v.front != nil
+	v.mu.Unlock()
+	if now != was {
+		v.Running.Emit(now)
+	}
+}
+
+func (v *View) apply() {
+	switch {
+	case !v.home && !v.kept:
+		if v.front != nil {
+			v.halt()
+		}
+	case v.front == nil:
+		w, h := v.opts.Panel()
+		v.start(v.look(h > w))
+	case v.home:
+		v.reveal()
+	default:
+		v.front.feed.hide()
+	}
+}
+
+func (v *View) reveal() {
+	if v.front != nil && !v.front.feed.on.Load() {
+		v.front.feed.reveal()
+	}
+}
+
+// Hide stops pulling frames for a page drawn outside home.
+func (v *View) Hide() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if on == (v.front != nil) {
-		return
+	if !v.home && v.front != nil {
+		v.front.feed.hide()
 	}
-	if !on {
-		v.halt()
-		return
-	}
-	w, h := v.opts.Panel()
-	v.start(v.look(h > w))
 }
 
 func (v *View) look(upright bool) look {
@@ -196,12 +241,16 @@ func (v *View) ready(l look) *run {
 }
 
 func (v *View) show(r *run) {
+	shown := v.home
 	if v.front != nil && v.front != r {
+		shown = shown || v.front.feed.on.Load()
 		v.front.feed.hide()
 		v.front.helper.Frame().Rest(false)
 	}
 	v.front = r
-	r.feed.reveal()
+	if shown {
+		r.feed.reveal()
+	}
 	v.motion.requests(r.helper.Frame().Want, v.opts.Follow)
 }
 
@@ -262,6 +311,7 @@ func (v *View) launch(l look) (*run, error) {
 	done := make(chan struct{})
 	feed := &feed{
 		frame:  h2.Frame(),
+		quiet:  h2.Hide,
 		live:   v.live,
 		motion: v.motion,
 		turn:   v.opts.Turn,
@@ -278,11 +328,15 @@ func (v *View) launch(l look) (*run, error) {
 		}
 		wg.Wait()
 	}()
+	feed.hide()
 	return &run{helper: h2, screen: screen, look: l, feed: feed, stop: stop, done: done}, nil
 }
 
 func (v *View) Draw(at ui.Rect) gogui.View {
 	v.rest(nil)
+	v.mu.Lock()
+	v.reveal()
+	v.mu.Unlock()
 	return v.draw(at)
 }
 
@@ -391,6 +445,7 @@ func (v *View) touch(e gogui.EventCtx, at ui.Rect, down bool) {
 
 type feed struct {
 	frame  *firmware.Frame
+	quiet  func(bool)
 	live   *backend.Live
 	motion *motion
 	turn   func() schema.TesseraTurn
@@ -406,11 +461,15 @@ type feed struct {
 }
 
 func (f *feed) reveal() {
+	f.quiet(false)
 	f.fresh.Store(true)
 	f.on.Store(true)
 }
 
-func (f *feed) hide() { f.on.Store(false) }
+func (f *feed) hide() {
+	f.on.Store(false)
+	f.quiet(true)
+}
 
 func (f *feed) run(ctx context.Context) {
 	tick := time.NewTicker(time.Second / 60)

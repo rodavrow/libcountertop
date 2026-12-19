@@ -101,6 +101,7 @@ type DoorbellDoor struct {
 	Video    DoorbellVideo   `json:"video"`
 	Events   DoorbellFeed    `json:"events"`
 	Talk     DoorbellTalk    `json:"talk"`
+	Duplex   bool            `json:"full_duplex"`
 	Lock     string          `json:"lock"`
 	Muted    bool            `json:"muted"`
 }

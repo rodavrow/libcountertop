@@ -68,7 +68,8 @@ type WakeWord struct {
 
 	Delivery Delivery `json:"delivery"`
 
-	FollowUp int `json:"follow_up"`
+	FollowUp      int  `json:"follow_up"`
+	QuietFollowUp bool `json:"quiet_follow_up"`
 
 	Buffer int `json:"buffer"`
 

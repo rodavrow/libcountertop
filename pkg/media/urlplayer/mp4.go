@@ -223,6 +223,13 @@ func (f *mp4File) fill(upto int64) error {
 	return nil
 }
 
+func (f *mp4File) ReadAt(p []byte, off int64) (int, error) {
+	if _, err := f.Seek(off, io.SeekStart); err != nil {
+		return 0, err
+	}
+	return io.ReadFull(f, p)
+}
+
 func (f *mp4File) Seek(offset int64, whence int) (int64, error) {
 	switch whence {
 	case io.SeekCurrent:
@@ -276,7 +283,7 @@ func (t *track) openMP4(ctx context.Context, s stream) error {
 			}
 			var sps h264.SPS
 			if err := sps.Unmarshal(c.SPS); err != nil {
-				continue
+				return fmt.Errorf("urlplayer: mp4: H.264 SPS: %w", err)
 			}
 			pic = newPicture(
 				sps.Width(),
@@ -290,10 +297,14 @@ func (t *track) openMP4(ctx context.Context, s stream) error {
 			}
 			config, w, h, err := hevcConfig(c.VPS, c.SPS, c.PPS)
 			if err != nil {
-				continue
+				return err
 			}
 			pic = newPicture(w, h, config)
 			tracks = append(tracks, newMP4Track(tr, true))
+		default:
+			if t.screen && pic == nil && tr.Codec.IsVideo() {
+				return fmt.Errorf("%w: mp4 video %T", errUnplayable, tr.Codec)
+			}
 		}
 	}
 	if frame == nil {
@@ -305,6 +316,7 @@ func (t *track) openMP4(ctx context.Context, s stream) error {
 		}
 		tr.seek(t.at)
 	}
+	s.window(time.Duration(t.length.Load()))
 	if pic != nil {
 		t.picture = pic.playback()
 	}

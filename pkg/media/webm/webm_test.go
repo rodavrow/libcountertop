@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"testing"
+	"time"
 )
 
 const (
@@ -231,6 +232,85 @@ func TestTheIndexJumpsStraightToACluster(t *testing.T) {
 	}
 }
 
+func TestCuesAtTheEndAreFoundThroughTheSeekHead(t *testing.T) {
+	tracks := el(
+		idTracks,
+		el(idTrackEntry, cat(el(idTrackNumber, u(1)), el(idCodecID, []byte("V_VP9")))),
+	)
+	c1 := el(idCluster, cat(el(idTimecode, u(0)), el(idSimpleBlock, block(1, 0, "first"))))
+	c2 := el(idCluster, cat(el(idTimecode, u(5000)), el(idSimpleBlock, block(1, 0, "second"))))
+	seekHead := func(pos uint32) []byte {
+		at := []byte{byte(pos >> 24), byte(pos >> 16), byte(pos >> 8), byte(pos)}
+		return el(idSeekHead, el(0x4DBB, cat(
+			el(0x53AB, []byte{0x1C, 0x53, 0xBB, 0x6B}),
+			el(0x53AC, at),
+		)))
+	}
+	head := seekHead(0)
+	p1 := uint64(len(head) + len(tracks))
+	p2 := p1 + uint64(len(c1))
+	point := func(tm, pos uint64) []byte {
+		return el(idCuePoint, cat(
+			el(idCueTime, u(tm)),
+			el(idCueTrackPositions, cat(el(0xF7, u(1)), el(idCueClusterPosition, u(pos)))),
+		))
+	}
+	cues := el(idCues, cat(point(0, p1), point(5000, p2)))
+	cuesPos := p2 + uint64(len(c2))
+	body := cat(seekHead(uint32(cuesPos)), tracks, c1, c2, cues)
+	ebmlHead := el(idEBML, el(0x4282, []byte("webm")))
+	seg := el(idSegment, body)
+	file := cat(ebmlHead, seg)
+	segStart := int64(len(ebmlHead) + len(seg) - len(body))
+
+	r := NewVideoReader(bytes.NewReader(file))
+	if _, err := r.Track(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Index(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := r.Cue(7000 * 1_000_000); ok {
+		t.Fatal("found a cue before reading the cues at the end")
+	}
+	at, ok := r.CuesAt()
+	if !ok || at != segStart+int64(cuesPos) {
+		t.Fatalf("cues at %d ok %v, want %d", at, ok, segStart+int64(cuesPos))
+	}
+	if err := r.ReadCues(bytes.NewReader(file[at:])); err != nil {
+		t.Fatal(err)
+	}
+	off, when, ok := r.Cue(7000 * 1_000_000)
+	if !ok || when != 5000*1_000_000 || off != segStart+int64(p2) {
+		t.Fatalf(
+			"cue for 7s: offset %d at %d ok %v, want %d at 5s",
+			off,
+			when,
+			ok,
+			segStart+int64(p2),
+		)
+	}
+	if _, ok := r.CuesAt(); ok {
+		t.Error("still points at the cues after reading them")
+	}
+}
+
+func TestTheDurationReadsInTimecodeScaleUnits(t *testing.T) {
+	tracks := el(
+		idTracks,
+		el(idTrackEntry, cat(el(idTrackNumber, u(1)), el(idCodecID, []byte("A_OPUS")))),
+	)
+	info := el(idInfo, cat(el(idTimecodeScale, u(1_000_000)), el(idDuration, f64(2_520_500))))
+	file := cat(el(idEBML, el(0x4282, []byte("webm"))), el(idSegment, cat(info, tracks)))
+	r := NewReader(bytes.NewReader(file))
+	if _, err := r.Track(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := r.Duration(), 42*time.Minute+500*time.Millisecond; got != want {
+		t.Errorf("duration %v, want %v", got, want)
+	}
+}
+
 func TestLacedAndGroupedBlocksReadBack(t *testing.T) {
 	tracks := el(
 		idTracks,
@@ -260,6 +340,28 @@ func TestLacedAndGroupedBlocksReadBack(t *testing.T) {
 		}
 		if f.Time != w.Time || string(f.Data) != string(w.Data) || f.Key != w.Key {
 			t.Errorf("frame %d is %+v, want %+v", i, f, w)
+		}
+	}
+}
+
+func TestLacedFramesStepByTheTracksDefaultDuration(t *testing.T) {
+	tracks := el(idTracks, el(idTrackEntry, cat(
+		el(idTrackNumber, u(1)),
+		el(idCodecID, []byte("A_AAC")),
+		el(0x23E383, u(21_333_333)),
+	)))
+	laced := append([]byte{0x81, 0, 0, 0x80 | 0x04, 2}, "aabbcc"...)
+	cluster := el(idCluster, cat(el(idTimecode, u(1000)), el(idSimpleBlock, laced)))
+	s := cat(el(idEBML, el(0x4282, []byte("matroska"))), el(idSegment, cat(tracks, cluster)))
+
+	r := NewReader(bytes.NewReader(s))
+	for i, want := range []int64{1_000_000_000, 1_021_333_333, 1_042_666_666} {
+		f, err := r.Next()
+		if err != nil {
+			t.Fatalf("frame %d: %v", i, err)
+		}
+		if f.Time != want {
+			t.Errorf("frame %d at %d, want %d", i, f.Time, want)
 		}
 	}
 }

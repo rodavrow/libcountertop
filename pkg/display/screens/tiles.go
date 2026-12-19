@@ -86,11 +86,10 @@ func (app *App) fullScreen(f *homecontrol.Full) *Screen {
 		Fixed:    true,
 		Settings: func() { app.o.Shell.OpenSettings(app.o.Home.NewPicker(f.Sel)) },
 		Build: func(w *gogui.Window) gogui.View {
-			s, ok := app.o.Home.Dash().Find(f.Sel.Key)
-			if !ok {
+			if f.Sel.Pick().Empty() {
 				return gogui.Label(say.T("home.empty"), widgets.Secondary())
 			}
-			return app.tileList(widgets.PageWidth(w), s, app.ui.Palette())
+			return app.tileList(widgets.PageWidth(w), f.Sel, app.ui.Palette())
 		},
 	}
 }

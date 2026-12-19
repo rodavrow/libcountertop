@@ -313,10 +313,10 @@ func (a *App) sortBy(s twitch.Sort, on, down bool) {
 }
 
 func (a *App) shuffle(section string, q twitch.Query, total int) {
-	safe.Go("jellyfin shuffle", func() {
+	safe.Go("twitch shuffle", func() {
 		it, err := a.o.Twitch.Random(section, q, total)
 		if err != nil {
-			slog.Warn("jellyfin shuffle", "section", section, "err", err)
+			slog.Warn("twitch shuffle", "section", section, "err", err)
 			return
 		}
 		a.show(it)

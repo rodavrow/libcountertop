@@ -72,6 +72,15 @@ func (h *Helper) Prefer(prefs []byte) error {
 	return h.proc.Signal(syscall.SIGUSR1)
 }
 
+func (h *Helper) Hide(on bool) {
+	h.frame.Hide(on)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.proc != nil {
+		_ = h.proc.Signal(syscall.SIGUSR2)
+	}
+}
+
 func (h *Helper) prefsPath() string { return filepath.Join(h.opts.Dir, "prefs") }
 
 func (h *Helper) Run(ctx context.Context) error {

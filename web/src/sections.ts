@@ -75,7 +75,7 @@ export function sections(domains: Domain[]): Section[] {
       out.push(s);
     }
     for (const field of d.fields) {
-      const title = field.group || d.domain;
+      const title = field.group;
       let g = s.groups.find((x) => x.title === title);
       if (!g) {
         g = { title, entries: [] };

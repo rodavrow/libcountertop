@@ -33,6 +33,9 @@ func (w Words) MaxThink(slot int) time.Duration {
 func (w Words) FollowUp(slot int) time.Duration {
 	return time.Duration(w.Settings.Read().Slot(slot).FollowUp) * time.Second
 }
+func (w Words) FollowUpChime(slot int) bool {
+	return !w.Settings.Read().Slot(slot).QuietFollowUp
+}
 func (w Words) Buffer(slot int) time.Duration {
 	return time.Duration(w.Settings.Read().Slot(slot).Buffer) * time.Millisecond
 }

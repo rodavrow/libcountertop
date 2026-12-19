@@ -648,6 +648,9 @@ func (c *Conversation) recognizes(n nextTurn) bool {
 
 func (c *Conversation) accept() {
 	c.present()
+	if c.followUp && !c.options.Words.FollowUpChime(c.slot) {
+		return
+	}
 	c.options.Words.Chime(c.slot)
 	if c.options.Words.Tones(c.slot) {
 		c.quietUntil.Store(

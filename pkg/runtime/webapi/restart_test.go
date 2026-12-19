@@ -69,10 +69,12 @@ func TestASectionNoteNeedsWords(t *testing.T) {
 	if got, _ := noteOf("settings.system"); got != "" {
 		t.Errorf("a section with no note has %q", got)
 	}
-	if err := say.Load("en", "customdashboards:\n  note: Restart to apply\n"); err != nil {
+	notes["probe.title"] = note{key: "probe.note", onRestart: true}
+	t.Cleanup(func() { delete(notes, "probe.title") })
+	if err := say.Load("en", "probe:\n  note: Restart to apply\n"); err != nil {
 		t.Fatal(err)
 	}
-	if got, onRestart := noteOf("customdashboards.title"); got != "Restart to apply" || !onRestart {
+	if got, onRestart := noteOf("probe.title"); got != "Restart to apply" || !onRestart {
 		t.Errorf(
 			"note with words = %q, on restart %v; want it kept to a pending restart",
 			got,

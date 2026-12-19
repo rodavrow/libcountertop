@@ -366,9 +366,9 @@ func (p *Player) next(ctx context.Context) ([]byte, time.Duration, *surface.Cryp
 	}
 }
 
-func (p *Player) Video(width, height int) playback.Picture {
+func (p *Player) Video(codec uint32, width, height int) playback.Picture {
 	return playback.Picture{
-		Codec:   playback.H264,
+		Codec:   codec,
 		Width:   width,
 		Height:  height,
 		Session: p.drm,

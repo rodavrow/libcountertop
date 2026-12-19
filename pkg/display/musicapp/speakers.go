@@ -74,6 +74,13 @@ func matches(name, filter string) bool {
 	return strings.Contains(strings.ToLower(name), strings.ToLower(strings.TrimSpace(filter)))
 }
 
+func label(s *musicassistant.Speaker) string {
+	if s.Mine {
+		return say.T("music.mine")
+	}
+	return s.Name
+}
+
 func (a *App) speakerRow(
 	w *gogui.Window,
 	s, current *musicassistant.Speaker,
@@ -102,7 +109,7 @@ func (a *App) speakerRow(
 			gogui.Column(gogui.ContainerCfg{
 				Sizing: gogui.FillFit, Padding: gogui.NoPadding, Clip: true,
 				Content: []gogui.View{
-					gogui.Label(widgets.Ellipsize(w, s.Name, body, room), body),
+					gogui.Label(widgets.Ellipsize(w, label(s), body, room), body),
 					gogui.Label(
 						widgets.Ellipsize(w, line, widgets.Secondary(), room),
 						widgets.Secondary(),

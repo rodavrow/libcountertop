@@ -3,9 +3,23 @@ package tvapp
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ygelfand/libcountertop/pkg/homeassistant/yttv"
 )
+
+func at(clock string) time.Time {
+	t, _ := time.Parse(time.RFC3339, "2026-11-04T"+clock+":00Z")
+	return t
+}
+
+func airing(title, from, to string) yttv.Airing {
+	return yttv.Airing{
+		Title:    title,
+		StartsAt: at(from).Format(time.RFC3339),
+		EndsAt:   at(to).Format(time.RFC3339),
+	}
+}
 
 func names(cs []yttv.Channel) string {
 	var out []string

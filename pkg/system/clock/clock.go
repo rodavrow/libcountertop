@@ -85,12 +85,40 @@ func (c *Clock) Valid() bool {
 	return err != nil || time.Now().After(built)
 }
 
+func (c *Clock) WaitSet(ctx context.Context, most time.Duration) bool {
+	set := make(chan struct{}, 1)
+	stop := c.Synced.Listen(func(Sync) {
+		select {
+		case set <- struct{}{}:
+		default:
+		}
+	})
+	defer stop()
+	if c.set.Load() {
+		return true
+	}
+
+	t := time.NewTimer(most)
+	defer t.Stop()
+	select {
+	case <-set:
+		return true
+	case <-t.C:
+	case <-ctx.Done():
+	}
+	return c.set.Load()
+}
+
 func (c *Clock) WatchSteps(changed func(time.Duration)) func() {
 	return c.Synced.Listen(func(s Sync) {
 		if s.Stepped() {
 			changed(s.After.Sub(s.Before))
 		}
 	})
+}
+
+func (c *Clock) WatchZone(changed func()) func() {
+	return c.zone.Changed.Listen(func(string) { changed() })
 }
 
 func (c *Clock) Entities() []esphome.Entity { return []esphome.Entity{c.zone.Select} }

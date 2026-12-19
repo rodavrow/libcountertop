@@ -30,15 +30,16 @@ type Settings struct {
 type slot struct {
 	wake *esphome.Button
 
-	threshold   *esphome.Number
-	tone        *esphome.Select
-	delivery    *esphome.Select
-	buffer      *esphome.Number
-	followUp    *esphome.Number
-	maxListen   *esphome.Number
-	maxThink    *esphome.Number
-	knownVoices *esphome.Switch
-	wakeScreen  *esphome.Switch
+	threshold    *esphome.Number
+	tone         *esphome.Select
+	delivery     *esphome.Select
+	buffer       *esphome.Number
+	followUp     *esphome.Number
+	followUpTone *esphome.Switch
+	maxListen    *esphome.Number
+	maxThink     *esphome.Number
+	knownVoices  *esphome.Switch
+	wakeScreen   *esphome.Switch
 }
 
 func New(options Options) *Settings {
@@ -113,6 +114,14 @@ func (s *Settings) newSlot(n int) slot {
 			Min: 0, Max: 30, Step: 1, Unit: "s",
 			Mode: esphome.NumberBox,
 		},
+		followUpTone: &esphome.Switch{
+			Base: esphome.Base{
+				ObjectID: fmt.Sprintf("follow_up_chime_%d", n+1),
+				Name:     "Follow-up chime",
+				Icon:     "mdi:bell-ring-outline",
+				Category: esphome.CategoryConfig,
+			},
+		},
 		maxListen: &esphome.Number{
 			Base: esphome.Base{
 				ObjectID: fmt.Sprintf("max_listen_%d", n+1),
@@ -155,7 +164,7 @@ func (s *Settings) newSlot(n int) slot {
 		on := s.options.DeviceID(n)
 		for _, b := range []*esphome.Base{
 			&sl.wake.Base, &sl.threshold.Base, &sl.tone.Base, &sl.delivery.Base,
-			&sl.buffer.Base, &sl.followUp.Base, &sl.maxListen.Base, &sl.maxThink.Base,
+			&sl.buffer.Base, &sl.followUp.Base, &sl.followUpTone.Base, &sl.maxListen.Base, &sl.maxThink.Base,
 			&sl.knownVoices.Base, &sl.wakeScreen.Base,
 		} {
 			b.DeviceID = on
@@ -204,6 +213,12 @@ func (s *Settings) newSlot(n int) slot {
 			slog.Error("saving the follow-up time failed", "slot", n+1, "err", err)
 		}
 	}
+	sl.followUpTone.OnCommand = func(on bool) {
+		sl.followUpTone.Set(on)
+		if err := write().FollowUpChime(on); err != nil {
+			slog.Error("saving the follow-up chime failed", "slot", n+1, "err", err)
+		}
+	}
 	sl.maxListen.OnCommand = func(v float32) {
 		sl.maxListen.Set(v)
 		if err := write().MaxListen(int(v)); err != nil {
@@ -245,6 +260,7 @@ func (s *Settings) Entities() []esphome.Entity {
 			sl.delivery,
 			sl.buffer,
 			sl.followUp,
+			sl.followUpTone,
 			sl.maxListen,
 			sl.maxThink,
 			sl.knownVoices,
@@ -268,6 +284,7 @@ func (s *Settings) Restore(words []schema.WakeWord) {
 		sl.delivery.Set(saved.Delivery.Label())
 		sl.buffer.Set(float32(saved.Buffer))
 		sl.followUp.Set(float32(saved.FollowUp))
+		sl.followUpTone.Set(!saved.QuietFollowUp)
 		sl.maxListen.Set(float32(saved.MaxListen))
 		sl.maxThink.Set(float32(saved.MaxThink))
 		sl.knownVoices.Set(saved.KnownVoices)

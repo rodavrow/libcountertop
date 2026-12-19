@@ -17,6 +17,7 @@ import (
 	"github.com/ygelfand/libcountertop/pkg/hook"
 	"github.com/ygelfand/libcountertop/pkg/runtime/safe"
 	"github.com/ygelfand/libcountertop/pkg/runtime/service"
+	tz "github.com/ygelfand/libcountertop/pkg/timezone"
 )
 
 const (
@@ -35,6 +36,7 @@ type HostOptions struct {
 	Nameservers func() []string
 	Network     func(context.Context) bool
 	Screen      func() (width, height int)
+	WatchZone   func(changed func()) func()
 	Tuning      *Tuning
 
 	// Quiet starts the engine without its own background fetches when it returns true. Like
@@ -258,6 +260,9 @@ func (h *Host) run(ctx context.Context) error {
 		h.mu.Unlock()
 		in.down()
 	}()
+	if h.o.WatchZone != nil {
+		defer h.o.WatchZone(in.zone)()
+	}
 	slog.Info("the cast engine is ready")
 
 	err = <-readErr
@@ -343,6 +348,7 @@ func (in *instance) open(ctx context.Context, token string) (*Page, error) {
 	in.mu.Lock()
 	in.pages[p.session] = p
 	in.mu.Unlock()
+	p.zone()
 
 	limit := time.NewTimer(windowLimit)
 	defer limit.Stop()
@@ -480,6 +486,31 @@ func (p *Page) Emulate(width, height int) error {
 }
 
 func (p *Page) Done() <-chan struct{} { return p.done }
+
+func (in *instance) zone() {
+	in.mu.Lock()
+	pages := make([]*Page, 0, len(in.pages))
+	for _, p := range in.pages {
+		pages = append(pages, p)
+	}
+	in.mu.Unlock()
+	for _, p := range pages {
+		p.zone()
+	}
+}
+
+func (p *Page) zone() {
+	name := tz.Name()
+	if _, ok := tz.Named(name); !ok {
+		return
+	}
+	if err := p.Call(
+		"Emulation.setTimezoneOverride",
+		map[string]any{"timezoneId": name},
+	); err != nil {
+		slog.Warn("the cast engine page kept its time zone", "zone", name, "err", err)
+	}
+}
 
 func (p *Page) Close() error {
 	return p.in.conn.call("", "Target.closeTarget", map[string]any{"targetId": p.target})

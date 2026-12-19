@@ -120,6 +120,23 @@ func TestTheRulesAnswerBeforeTheEpochToo(t *testing.T) {
 	}
 }
 
+func TestTheZoneIsNamedWhenItIsKnown(t *testing.T) {
+	was := time.Local
+	t.Cleanup(func() { time.Local = was })
+	for spec, want := range map[string]string{
+		"PST8PDT,M3.2.0,M11.1.0": "America/Los_Angeles",
+		"MST7":                   "America/Phoenix",
+		"XYZ-5":                  "XYZ-5",
+	} {
+		if err := Use(spec); err != nil {
+			t.Fatalf("%s: %v", spec, err)
+		}
+		if got := Name(); got != want {
+			t.Errorf("%s named %q, want %q", spec, got, want)
+		}
+	}
+}
+
 func TestNonsenseIsRefused(t *testing.T) {
 	was := time.Local
 	t.Cleanup(func() { time.Local = was })

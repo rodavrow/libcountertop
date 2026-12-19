@@ -36,7 +36,7 @@ type Track struct {
 	Channels      int
 	Timescale     uint32
 	Config        []byte
-	SPS, PPS      [][]byte
+	VPS, SPS, PPS [][]byte
 	LengthSize    int
 	Scheme        string
 	KeyID         [16]byte
@@ -201,6 +201,10 @@ func ParseInit(b []byte) (Track, error) {
 		t.Config = avcc.body
 		t.readAVCC(avcc.body)
 	}
+	if hvcc, ok := child(inner, "hvcC"); ok {
+		t.Config = hvcc.body
+		t.readHVCC(hvcc.body)
+	}
 	if esds, ok := child(inner, "esds"); ok {
 		t.Config = audioConfig(esds.body)
 	}
@@ -270,6 +274,47 @@ func (t *Track) readAVCC(b []byte) {
 		}
 		t.PPS = append(t.PPS, b[off+2:off+2+l])
 		off += 2 + l
+	}
+}
+
+const (
+	hevcVPS = 32
+	hevcSPS = 33
+	hevcPPS = 34
+)
+
+func (t *Track) readHVCC(b []byte) {
+	if len(b) < 23 {
+		return
+	}
+	t.LengthSize = int(b[21]&3) + 1
+	off := 23
+	for range int(b[22]) {
+		if off+3 > len(b) {
+			return
+		}
+		kind := b[off] & 0x3f
+		n := int(binary.BigEndian.Uint16(b[off+1:]))
+		off += 3
+		for range n {
+			if off+2 > len(b) {
+				return
+			}
+			l := int(binary.BigEndian.Uint16(b[off:]))
+			if off+2+l > len(b) {
+				return
+			}
+			unit := b[off+2 : off+2+l]
+			switch kind {
+			case hevcVPS:
+				t.VPS = append(t.VPS, unit)
+			case hevcSPS:
+				t.SPS = append(t.SPS, unit)
+			case hevcPPS:
+				t.PPS = append(t.PPS, unit)
+			}
+			off += 2 + l
+		}
 	}
 }
 

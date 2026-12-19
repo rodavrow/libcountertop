@@ -34,6 +34,7 @@ type Pages interface {
 
 type Notes interface {
 	Say(note string)
+	Loading(on bool)
 	Fail(note string)
 	Logo(raw []byte, id uint64)
 	Backdrop(img *image.RGBA)

@@ -306,10 +306,17 @@ static void *render(void *arg) {
 		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride, quads ? quads + 3 : NULL);
 		glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, stride, quads ? quads + 5 : NULL);
 		GLuint bound = 0;
+		int replacing = 0;
 		for (int r = 0; r < nruns && idx; r++) {
 			const uint32_t *run = runs + r * UI_RUN_WORDS;
-			uint32_t slot = run[0], texid = run[1], first = run[6], count = run[7];
+			uint32_t slot = run[0] & ~UI_RUN_REPLACE, texid = run[1], first = run[6], count = run[7];
 			if (slot >= UI_PROGRAMS || !progs[slot] || first + count > (uint32_t)nquads || !count) continue;
+			int replace = (run[0] & UI_RUN_REPLACE) != 0;
+			if (replace != replacing) {
+				replacing = replace;
+				if (replace) glBlendFunc(GL_ONE, GL_ZERO);
+				else glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+			}
 			if (progs[slot] != bound) {
 				bound = progs[slot];
 				glUseProgram(bound);

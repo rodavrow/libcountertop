@@ -3,6 +3,7 @@ package settingtest
 var Shared = Coverage{
 	Many: map[string][]string{
 		"Camera.Settings":      {"camera."},
+		"Dashboards.List":      {"customdashboards."},
 		"Doorbell.Doors":       {"doorbell.door"},
 		"Photos.Google.Albums": {"photos.google.album"},
 		"Home.Control":         {"home.control."},
@@ -11,6 +12,7 @@ var Shared = Coverage{
 		"Voice.Off":            {"voice.action.", "voice.command."},
 	},
 	Rows: map[string]string{
+		"Dashboards.Tessera":        "customdashboards.tessera",
 		"Feedback.Chime":            "feedback.chime",
 		"Feedback.Failure":          "feedback.failure",
 		"Feedback.Cancel":           "feedback.cancel",
@@ -28,6 +30,7 @@ var Shared = Coverage{
 		"Media.Buttons":             "media.buttons",
 		"Media.Player":              "media.player",
 		"Media.Mini":                "media.mini",
+		"Media.PictureSize":         "media.picture_size",
 		"Media.Background":          "media.background",
 		"Media.Autoplay":            "media.autoplay",
 		"Poster.Enabled":            "poster.on",
@@ -72,6 +75,7 @@ var Shared = Coverage{
 		"Apps.Order":                "apps.order",
 		"Apps.Icons":                "apps.icons",
 		"Apps.Dock":                 "apps.dock",
+		"Apps.Hidden":               "apps.hidden",
 		"Screen.Alert":              "screen.alert",
 		"Screen.Timer":              "screen.timer",
 		"Screen.Keyboard":           "screen.keyboard",
@@ -202,6 +206,9 @@ var Shared = Coverage{
 		"Mealie.Server":             "mealie.server",
 		"Mealie.Token":              "mealie.token",
 		"Jellyfin.Server":           "jellyfin.server",
+		"IPTV.Server":               "iptv.server",
+		"IPTV.Username":             "iptv.username",
+		"IPTV.Password":             "iptv.password",
 		"StreamHub.Server":          "streamhub.server",
 		"StreamHub.Username":        "streamhub.username",
 		"StreamHub.Password":        "streamhub.password",

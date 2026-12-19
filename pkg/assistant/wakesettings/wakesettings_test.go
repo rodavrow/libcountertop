@@ -44,6 +44,20 @@ func TestACommandIsSavedToItsSlot(t *testing.T) {
 	}
 }
 
+func TestTheFollowUpChimeIsOnUntilTurnedOff(t *testing.T) {
+	m := &memory{}
+	write := func(slot int) schema.WakeWriter { return schema.NewWakeWriter(m, slot) }
+	s := New(Options{Slots: 1, Read: m.Read, Write: write})
+	s.Restore([]schema.WakeWord{schema.DefaultWakeWord()})
+	if !s.slots[0].followUpTone.Get() {
+		t.Fatal("a saved wake word without the setting has the follow-up chime off")
+	}
+	s.slots[0].followUpTone.OnCommand(false)
+	if !m.wake.Slot(0).QuietFollowUp {
+		t.Fatal("turning the follow-up chime off was not saved")
+	}
+}
+
 func TestExtrasFollowTheToneOfTheirSlot(t *testing.T) {
 	extra := []*esphome.Select{
 		{Base: esphome.Base{ObjectID: "extra_1"}},
@@ -55,11 +69,11 @@ func TestExtrasFollowTheToneOfTheirSlot(t *testing.T) {
 	})
 
 	ents := s.Entities()
-	if len(ents) != 20 {
-		t.Fatalf("%d entities, want 20", len(ents))
+	if len(ents) != 22 {
+		t.Fatalf("%d entities, want 22", len(ents))
 	}
-	if ents[3] != extra[0] || ents[13] != extra[1] {
-		t.Errorf("extras at the wrong place: %v %v", ents[3], ents[13])
+	if ents[3] != extra[0] || ents[14] != extra[1] {
+		t.Errorf("extras at the wrong place: %v %v", ents[3], ents[14])
 	}
 }
 

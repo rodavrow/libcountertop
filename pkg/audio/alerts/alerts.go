@@ -15,7 +15,12 @@ import (
 const (
 	Level       = 0.6
 	repeatEvery = 2 * time.Second
+	repeatGap   = time.Second
 )
+
+func repeatAfter(snd tone.Sound) time.Duration {
+	return max(repeatEvery, snd.Length()+repeatGap)
+}
 
 type (
 	Setting = setting.Setting[schema.Alerts]
@@ -143,16 +148,22 @@ func (a *Alerts) Preview(c schema.Chime) {
 	}
 }
 
-func (a *Alerts) RingTimer() {
-	if snd := a.sound(a.Read().Timer, schema.DefaultAlerts().Timer); !snd.Empty() {
-		a.play(snd, Level)
+func (a *Alerts) RingTimer() time.Duration {
+	snd := a.sound(a.Read().Timer, schema.DefaultAlerts().Timer)
+	if snd.Empty() {
+		return 0
 	}
+	a.play(snd, Level)
+	return repeatAfter(snd)
 }
 
-func (a *Alerts) RingAlarm(c schema.Chime, share float64) {
-	if snd := a.sound(c, schema.DefaultAlerts().Timer); !snd.Empty() {
-		a.play(snd, Level*min(max(share, 0), 1))
+func (a *Alerts) RingAlarm(c schema.Chime, share float64) time.Duration {
+	snd := a.sound(c, schema.DefaultAlerts().Timer)
+	if snd.Empty() {
+		return 0
 	}
+	a.play(snd, Level*min(max(share, 0), 1))
+	return repeatAfter(snd)
 }
 
 func (a *Alerts) RingFor() time.Duration { return a.Read().RingFor.After() }
@@ -184,7 +195,7 @@ func (a *Alerts) again(r *repeater, generation int, snd tone.Sound, more func() 
 	if r.generation != generation || !more() {
 		return
 	}
-	r.timer = time.AfterFunc(repeatEvery, func() {
+	r.timer = time.AfterFunc(repeatAfter(snd), func() {
 		a.mu.Lock()
 		live := r.generation == generation
 		a.mu.Unlock()

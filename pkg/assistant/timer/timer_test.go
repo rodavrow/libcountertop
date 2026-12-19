@@ -428,7 +428,7 @@ func TestASilentRingShowsWithoutTheAlarm(t *testing.T) {
 	var sounded atomic.Bool
 	ts := New(Options{
 		Alarm: func() func() { sounded.Store(true); return func() {} },
-		Chime: func() { sounded.Store(true) },
+		Chime: func() time.Duration { sounded.Store(true); return 0 },
 	})
 
 	ts.RingSilently()

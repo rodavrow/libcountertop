@@ -254,10 +254,13 @@ apps:
   setting:
     icons:
       _: "Pictogramgrootte"
-      help: "Hoe groot het Apps-scherm pictogrammen toont; ze krimpen als niet alle apps passen"
+      help: "Hoe groot het Apps-scherm pictogrammen toont"
     dock:
       _: Apps in het dock
       help: Door komma's gescheiden app-id's in het dock, in app-volgorde
+    hidden:
+      _: Verborgen apps
+      help: Door komma's gescheiden app-id's die niet in de appslijst en het dock staan
     order:
       _: Volgorde van apps
       help: Door komma's gescheiden app-id's die eerst staan, in deze volgorde; overige apps volgen
@@ -298,6 +301,9 @@ assistants:
     gemini:
       _: Gemini-activeringswoord
       help: Biedt Googles activeringswoord "Hey Google" aan en downloadt het model bij keuze
+    follow_up_chime:
+      _: Vervolgtoon
+      help: Speelt de activeringstoon als er na een antwoord opnieuw wordt geluisterd
     known_voices:
       _: Alleen herkende stemmen
       help: Start een verzoek alleen als het activeringswoord bij een ingeleerd stemprofiel past
@@ -916,6 +922,43 @@ controls:
     _: Positie van het dock
     hide: Dock verbergen na
   volume: Positie van het volumepaneel
+customdashboards:
+  group:
+    dashboard: Dashboard {{.N}}
+  on_screen: '{{.Page}} ({{.Screen}})'
+  option:
+    dashboard:
+      none: Geen
+      tessera: Tessera
+    icon:
+      default: Standaard
+    view:
+      first: Eerste weergave
+  page: Pagina {{.N}}
+  screen:
+    dashboard: Dashboard
+    landscape: Liggend
+    portrait: Staand
+  setting:
+    app:
+      _: App-ID
+      help: ID voor de actie app openen, kleine letters, cijfers, - en _; leeg gebruikt {{.ID}}
+    dashboard:
+      _: Dashboard
+      help: Home Assistant-dashboard of Tessera dat de app opent; Geen verwijdert de app
+    icon:
+      _: Pictogram
+      help: Pictogram in Apps en het dock; Standaard gebruikt {{.Icon}}
+    name:
+      _: Naam
+      help: Naam van de app in Apps en het dock
+    tessera:
+      _: Tessera-pagina's ondersteunen zonder geselecteerd Tessera-dashboard
+    view:
+      _: Weergave
+      help: Weergave van het dashboard of pagina van Tessera die opent; leeg opent de eerste
+  tessera_page: Tessera-pagina
+  title: Eigen dashboards
 dashboard:
   title: Dashboard
 datetime:
@@ -1027,6 +1070,7 @@ doorbell:
     chime: Belgeluid van de deurbel
     door:
       events: Gebeurtenisbron deurbel {{.N}}
+      full_duplex: Full-duplexaudio deurbel {{.N}}
       name: Naam deurbel {{.N}}
       talk: Terugspreekbron deurbel {{.N}}
       video: Videobron deurbel {{.N}}
@@ -1090,6 +1134,9 @@ doorbell:
       events:
         _: Gebeurtenissen
         help: 'Waar deurbelgebeurtenissen vandaan komen: Reolink, ONVIF, Home Assistant of automatisch'
+      full_duplex:
+        _: Full-duplexaudio
+        help: Blijf de bezoeker horen terwijl je praat. Dit kan een echo veroorzaken.
       name:
         _: Naam
         help: Deurnaam als titel van de deurbelmeldingen en de liveweergave
@@ -1197,6 +1244,9 @@ features:
   groups:
     _: Speakergroepen
     hint: Afspelen in Google Home-speakergroepen
+  iptv:
+    _: IPTV
+    hint: Server en account
   jellyfin:
     _: Jellyfin
     hint: Server en aanmelding
@@ -1700,6 +1750,55 @@ ink:
   red: Rood
   theme: Thema
   violet: Violet
+iptv:
+  all: Alle zenders
+  app: IPTV
+  connecting: Verbinden met je IPTV-server…
+  empty: Geen zenders hier
+  expires: Account verloopt
+  find: Zenders zoeken
+  group:
+    iptv: IPTV
+  allmovies: Alle films
+  allshows: Alle series
+  cast: 'Cast: {{.Names}}'
+  director: 'Regie: {{.Name}}'
+  episode: 'Aflevering {{.N}}'
+  findmovies: Films zoeken
+  findshows: Series zoeken
+  hours: '{{.N}} u'
+  hours_minutes: '{{.H}} u {{.M}} min'
+  kinds: '{{.N}} categorieën'
+  live: Live-tv
+  minutes: '{{.N}} min'
+  movies: Films
+  none: Hier is nog niets
+  play: Afspelen
+  season: 'Seizoen {{.N}}'
+  series: Series
+  noaccount: Vul je IPTV-server, gebruikersnaam en wachtwoord in bij Instellingen
+  noguide: Geen gids
+  nothing: Geen zenders gevonden
+  refused: De IPTV-server heeft dit account geweigerd
+  setting:
+    password:
+      _: Wachtwoord
+      help: Wachtwoord van je IPTV-account
+    server:
+      _: Server
+      help: Adres van de Xtream Codes-server van je IPTV-aanbieder, bijvoorbeeld tv.example.com:8080; zonder schema wordt http aangenomen
+    username:
+      _: Gebruikersnaam
+      help: Gebruikersnaam van je IPTV-account
+  starting: starten…
+  status:
+    _: Status
+    connecting: Verbinden…
+    noaccount: Geen account ingesteld
+    ready: Verbonden
+    refused: Account geweigerd
+    unreachable: Server onbereikbaar
+  unreachable: IPTV-server onbereikbaar
 jellyfin:
   app: Jellyfin
   asking: Aanmeldcode ophalen…
@@ -1750,7 +1849,6 @@ jellyfin:
     signing: Aanmelden…
     unreachable: Server niet bereikbaar
     noserver: Geen server ingesteld
-  cantplay: Dit kan hier niet worden afgespeeld
   empty: Hier is nog niets
   episode: S{{.S}} A{{.E}}
   episodes: '{{.N}} afleveringen'
@@ -1920,6 +2018,9 @@ media:
     mini:
       _: Minispeler
       help: Toont een kleine spelerbalk terwijl media speelt en er geen pagina open is
+    picture_size:
+      _: Beeld-in-beeld
+      help: Breedte van de verkleinde video, in procent van de lange schermzijde; 0 om uit te schakelen
     player:
       _: Speler bij start
       help: Of de volledige spelerkaart opent als het afspelen begint
@@ -1986,6 +2087,7 @@ music:
     radio: Radiozender
     track: Nummer
   library: Bibliotheek
+  mine: Hier
   next: Hierna afspelen
   none: Geen Music Assistant-luidsprekers
   nothing: Hier staat niets
@@ -2203,7 +2305,6 @@ player:
 plex:
   app: Plex
   asking: Inlogcode ophalen…
-  cantplay: Dit kan hier niet worden afgespeeld
   connecting: Verbinden met Plex…
   empty: Hier is nog niets
   episode: S{{.S}} A{{.E}}
@@ -2920,7 +3021,6 @@ twitch:
     rating: Waardering
     played: Laatst bekeken
     runtime: Speelduur
-  cantplay: Dit kan hier niet worden afgespeeld
   empty: Hier is nog niets
   episode: S{{.S}} A{{.E}}
   fromstart: Vanaf het begin afspelen

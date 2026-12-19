@@ -16,6 +16,7 @@ type Shared struct {
 	Certs      Certs      `json:"certs"`
 	Cast       Cast       `json:"cast"`
 	Clock      Clock      `json:"clock"`
+	Dashboards Dashboards `json:"dashboards"`
 	Diag       Diag       `json:"diag"`
 	Dial       Dial       `json:"dial"`
 	Doorbell   Doorbell   `json:"doorbell"`
@@ -50,6 +51,7 @@ type Shared struct {
 	Plex            Plex            `json:"plex,omitzero"`
 	Jellyfin        Jellyfin        `json:"jellyfin,omitzero"`
 	Twitch          Twitch          `json:"twitch,omitzero"`
+	IPTV            IPTV            `json:"iptv,omitzero"`
 	WebApp          WebApp          `json:"web_app"`
 }
 
@@ -104,6 +106,7 @@ func (s Shared) Clone() Shared {
 	s.HomeAlarm = s.HomeAlarm.Clone()
 	s.Thermostat = s.Thermostat.Clone()
 	s.Apps = s.Apps.Clone()
+	s.Dashboards = s.Dashboards.Clone()
 	s.Todo = s.Todo.Clone()
 	s.Radio = s.Radio.Clone()
 	s.Voice = s.Voice.Clone()
@@ -124,6 +127,7 @@ type Sections[C any] struct {
 	Certs      storage.Binding[C, Certs]
 	Cast       storage.Binding[C, Cast]
 	Clock      storage.Binding[C, Clock]
+	Dashboards storage.Binding[C, Dashboards]
 	Diag       storage.Binding[C, Diag]
 	Dial       storage.Binding[C, Dial]
 	Doorbell   storage.Binding[C, Doorbell]
@@ -159,6 +163,7 @@ type Sections[C any] struct {
 	Plex            storage.Binding[C, Plex]
 	Jellyfin        storage.Binding[C, Jellyfin]
 	Twitch          storage.Binding[C, Twitch]
+	IPTV            storage.Binding[C, IPTV]
 	WebApp          storage.Binding[C, WebApp]
 }
 
@@ -176,6 +181,11 @@ func NewSections[C any](store func() *storage.Store[C], shared func(*C) *Shared)
 		Certs:     bind(store, shared, func(s *Shared) *Certs { return &s.Certs }),
 		Cast:      bind(store, shared, func(s *Shared) *Cast { return &s.Cast }),
 		Clock:     bind(store, shared, func(s *Shared) *Clock { return &s.Clock }),
+		Dashboards: bind(
+			store,
+			shared,
+			func(s *Shared) *Dashboards { return &s.Dashboards },
+		),
 		Diag:      bind(store, shared, func(s *Shared) *Diag { return &s.Diag }),
 		Dial:      bind(store, shared, func(s *Shared) *Dial { return &s.Dial }),
 		Doorbell:  bind(store, shared, func(s *Shared) *Doorbell { return &s.Doorbell }),
@@ -217,6 +227,7 @@ func NewSections[C any](store func() *storage.Store[C], shared func(*C) *Shared)
 		),
 		Plex:   bind(store, shared, func(s *Shared) *Plex { return &s.Plex }),
 		Twitch: bind(store, shared, func(s *Shared) *Twitch { return &s.Twitch }),
+		IPTV:   bind(store, shared, func(s *Shared) *IPTV { return &s.IPTV }),
 		Jellyfin: bind(
 			store,
 			shared,

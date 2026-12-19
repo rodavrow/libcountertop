@@ -9,7 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/ygelfand/libcountertop/pkg/display/shell"
 	"github.com/ygelfand/libcountertop/pkg/display/videopage"
+	"github.com/ygelfand/libcountertop/pkg/media/nowplaying"
 	"github.com/ygelfand/libcountertop/pkg/media/playback"
 	"github.com/ygelfand/libcountertop/pkg/media/playout"
 	video "github.com/ygelfand/libcountertop/pkg/media/videostream"
@@ -173,6 +175,82 @@ func equal(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+type still struct{}
+
+func (still) Play()                  {}
+func (still) Pause()                 {}
+func (still) Stop()                  {}
+func (still) Next()                  {}
+func (still) Previous()              {}
+func (still) Now() nowplaying.Now    { return nowplaying.Now{Playing: true} }
+func (still) Kind() nowplaying.Kind  { return nowplaying.FromCast }
+func (still) Label() string          { return "" }
+func (still) Seek(time.Duration)     {}
+func (still) CanSeek() bool          { return false }
+func (still) Marks() []playback.Mark { return nil }
+func (still) Speed(int)              {}
+
+func TestAnotherPlayersVideoRightAfterASmallOneStartsSmallInTheSameSpot(t *testing.T) {
+	stack := shell.New()
+	t.Cleanup(stack.Close)
+	screen := func() *Screen {
+		s := New(Options{
+			NewPage: func(c videopage.Controls) *videopage.Page {
+				return videopage.New(c, videopage.Dependencies{Shell: stack})
+			},
+			NewUnder: func() *video.Beneath { return &video.Beneath{} },
+		})
+		t.Cleanup(s.Leave)
+		return s
+	}
+	iptv, youtube := screen(), screen()
+
+	first, _ := iptv.hold(still{})
+	first.Shrink(1280, 800, 30)
+	first.StartWindowDrag(0, 0)
+	first.DragWindow(-300, -200)
+	was, _ := first.SmallWindowState()
+
+	iptv.Leave()
+	next, _ := youtube.hold(still{})
+	now, small := next.SmallWindowState()
+	if !small || now.At != was.At || stack.Floating() != next {
+		t.Fatalf("new page small=%v at %v, want small at %v", small, now.At, was.At)
+	}
+
+	next.Expand()
+	youtube.Leave()
+	last, _ := iptv.hold(still{})
+	if _, small := last.SmallWindowState(); small {
+		t.Fatal("a page dropped while full screen made the next one small")
+	}
+}
+
+func TestASmallWindowWhoseVideoEndsGoesAwayAtOnce(t *testing.T) {
+	stack := shell.New()
+	t.Cleanup(stack.Close)
+	s := New(Options{
+		NewPage: func(c videopage.Controls) *videopage.Page {
+			return videopage.New(c, videopage.Dependencies{Shell: stack})
+		},
+		NewUnder: func() *video.Beneath { return &video.Beneath{} },
+	})
+	t.Cleanup(s.Leave)
+
+	page, _ := s.hold(still{})
+	page.Shrink(1280, 800, 30)
+	s.Release(true)
+	if !s.Held() || stack.Floating() != page {
+		t.Fatal("a handoff dropped the small window")
+	}
+
+	s.hold(still{})
+	s.Release(false)
+	if s.Held() || stack.Floating() != nil {
+		t.Fatal("the small window stayed after its video ended")
+	}
 }
 
 type waking struct {

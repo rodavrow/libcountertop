@@ -254,10 +254,13 @@ apps:
   setting:
     icons:
       _: "Icon size"
-      help: "How large the Apps screen draws icons; they shrink if all apps would not fit"
+      help: "How large the Apps screen draws icons"
     dock:
       _: Apps in the dock
       help: Comma-separated app ids shown in the dock, in app order
+    hidden:
+      _: Hidden apps
+      help: Comma-separated app ids left out of the apps list and the dock
     order:
       _: App order
       help: Comma-separated app ids listed first, in this order; unlisted apps follow
@@ -298,6 +301,9 @@ assistants:
     gemini:
       _: Gemini wake word
       help: Offers Google's "Hey Google" wake word, downloading its model when chosen
+    follow_up_chime:
+      _: Follow-up chime
+      help: Plays the wake chime when listening again after a reply
     known_voices:
       _: Recognized voices only
       help: Starts a request only when the wake word matches an enrolled voice profile
@@ -922,6 +928,43 @@ controls:
     _: Dock position
     hide: Hide dock after
   volume: Volume panel position
+customdashboards:
+  group:
+    dashboard: Dashboard {{.N}}
+  on_screen: '{{.Page}} ({{.Screen}})'
+  option:
+    dashboard:
+      none: None
+      tessera: Tessera
+    icon:
+      default: Default
+    view:
+      first: First view
+  page: Page {{.N}}
+  screen:
+    dashboard: Dashboard
+    landscape: Landscape
+    portrait: Portrait
+  setting:
+    app:
+      _: App ID
+      help: ID for the open app action, lowercase letters, digits, - and _; empty uses {{.ID}}
+    dashboard:
+      _: Dashboard
+      help: Home Assistant dashboard or Tessera the app opens; None removes the app
+    icon:
+      _: Icon
+      help: Icon in Apps and the dock; Default uses {{.Icon}}
+    name:
+      _: Name
+      help: Name of the app in Apps and the dock
+    tessera:
+      _: Support Tessera pages without Tessera dashboard selected
+    view:
+      _: View
+      help: View of the dashboard or page of Tessera to open; empty opens the first one
+  tessera_page: Tessera page
+  title: Custom dashboards
 dashboard:
   title: Dashboard
 datetime:
@@ -1033,6 +1076,7 @@ doorbell:
     chime: Doorbell ring sound
     door:
       events: Doorbell {{.N}} event source
+      full_duplex: Doorbell {{.N}} full duplex audio
       name: Doorbell {{.N}} name
       talk: Doorbell {{.N}} talkback source
       video: Doorbell {{.N}} video source
@@ -1096,6 +1140,9 @@ doorbell:
       events:
         _: Events
         help: 'Where doorbell events come from: Reolink, ONVIF, Home Assistant, or auto'
+      full_duplex:
+        _: Full duplex audio
+        help: Keep hearing the visitor while you talk. This may cause an echo.
       name:
         _: Name
         help: Door name shown as the title of its doorbell alerts and live view
@@ -1203,6 +1250,9 @@ features:
   groups:
     _: Speaker groups
     hint: Play in Google Home speaker groups
+  iptv:
+    _: IPTV
+    hint: Server and account
   jellyfin:
     _: Jellyfin
     hint: Server and sign-in
@@ -1706,6 +1756,55 @@ ink:
   red: Red
   theme: Theme
   violet: Violet
+iptv:
+  all: All channels
+  app: IPTV
+  connecting: Connecting to your IPTV server…
+  empty: No channels here
+  expires: Account expires
+  find: Search channels
+  group:
+    iptv: IPTV
+  allmovies: All movies
+  allshows: All shows
+  cast: 'Cast: {{.Names}}'
+  director: 'Director: {{.Name}}'
+  episode: 'Episode {{.N}}'
+  findmovies: Search movies
+  findshows: Search shows
+  hours: '{{.N}} hr'
+  hours_minutes: '{{.H}} hr {{.M}} min'
+  kinds: '{{.N}} categories'
+  live: Live TV
+  minutes: '{{.N}} min'
+  movies: Movies
+  none: Nothing here yet
+  play: Play
+  season: 'Season {{.N}}'
+  series: Series
+  noaccount: Enter your IPTV server, username and password in Settings
+  noguide: No guide
+  nothing: No channels found
+  refused: The IPTV server refused this account
+  setting:
+    password:
+      _: Password
+      help: Password of your IPTV account
+    server:
+      _: Server
+      help: Address of your IPTV provider's Xtream Codes server, for example tv.example.com:8080; http is assumed when no scheme is given
+    username:
+      _: Username
+      help: Username of your IPTV account
+  starting: starting…
+  status:
+    _: Status
+    connecting: Connecting…
+    noaccount: No account set
+    ready: Connected
+    refused: Account refused
+    unreachable: 'Can''t reach the server'
+  unreachable: 'Can''t reach your IPTV server'
 jellyfin:
   app: Jellyfin
   asking: Getting a sign-in code…
@@ -1756,7 +1855,6 @@ jellyfin:
     signing: Signing in…
     unreachable: 'Can''t reach the server'
     noserver: No server set
-  cantplay: This can't be played here
   empty: Nothing here yet
   episode: S{{.S}} E{{.E}}
   episodes: '{{.N}} episodes'
@@ -1926,6 +2024,9 @@ media:
     mini:
       _: Mini player
       help: Shows a small player bar while media plays and no page is open
+    picture_size:
+      _: Picture in picture
+      help: Width of the shrunk video, in percent of the screen's long side; 0 to disable
     player:
       _: Player on start
       help: Whether the full player card opens when playback starts
@@ -1992,6 +2093,7 @@ music:
     radio: Radio station
     track: Track
   library: Library
+  mine: Here
   next: Play next
   none: No Music Assistant speakers
   nothing: Nothing here
@@ -2217,7 +2319,6 @@ player:
 plex:
   app: Plex
   asking: Getting a sign-in code…
-  cantplay: This can't be played here
   connecting: Connecting to Plex…
   empty: Nothing here yet
   episode: S{{.S}} E{{.E}}
@@ -2937,7 +3038,6 @@ twitch:
     rating: Rating
     played: Last played
     runtime: Runtime
-  cantplay: This can't be played here
   empty: Nothing here yet
   episode: S{{.S}} E{{.E}}
   fromstart: Play from start

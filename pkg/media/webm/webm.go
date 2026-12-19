@@ -3,19 +3,24 @@ package webm
 import (
 	"bufio"
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"time"
 
 	"github.com/at-wat/ebml-go"
 )
 
 const (
 	idSegment       = 0x18538067
+	idSeekHead      = 0x114D9B74
 	idTracks        = 0x1654AE6B
 	idCues          = 0x1C53BB6B
 	idInfo          = 0x1549A966
 	idTimecodeScale = 0x2AD7B1
+	idDuration      = 0x4489
 	idCluster       = 0x1F43B675
 	idTimecode      = 0xE7
 	idSimpleBlock   = 0xA3
@@ -32,6 +37,8 @@ type Track struct {
 	Channels int
 
 	Width, Height int
+
+	FrameDuration time.Duration
 }
 
 type Frame struct {
@@ -44,16 +51,18 @@ type Frame struct {
 type Reader struct {
 	r *bufio.Reader
 
-	kind    byte
-	scale   int64
-	cluster int64
-	track   *Track
-	other   *Track
-	pending []Frame
+	kind     byte
+	scale    int64
+	duration float64
+	cluster  int64
+	track    *Track
+	other    *Track
+	pending  []Frame
 
 	src       *counter
 	segStart  int64
 	cues      []cue
+	cuesAt    int64
 	clustered bool
 }
 
@@ -90,6 +99,31 @@ func (r *Reader) Index() error {
 		}
 	}
 	return nil
+}
+
+func (r *Reader) CuesAt() (int64, bool) {
+	if len(r.cues) > 0 || r.cuesAt <= 0 {
+		return 0, false
+	}
+	return r.segStart + r.cuesAt, true
+}
+
+func (r *Reader) ReadCues(src io.Reader) error {
+	from := NewReader(src)
+	if err := from.step(); err != nil {
+		return err
+	}
+	if len(from.cues) == 0 {
+		return errors.New("webm: no cues where the seek head points")
+	}
+	r.cues = from.cues
+	return nil
+}
+
+func (r *Reader) Offset() int64 { return r.pos() }
+
+func (r *Reader) Duration() time.Duration {
+	return time.Duration(r.duration * float64(r.scale))
 }
 
 func (r *Reader) Cue(at int64) (offset, time int64, ok bool) {
@@ -212,6 +246,18 @@ func (r *Reader) step() error {
 			r.scale = int64(v.TimecodeScale)
 		}
 		return nil
+	case idDuration:
+		body, err := r.bytes(size)
+		if err != nil {
+			return err
+		}
+		switch len(body) {
+		case 4:
+			r.duration = float64(math.Float32frombits(binary.BigEndian.Uint32(body)))
+		case 8:
+			r.duration = math.Float64frombits(binary.BigEndian.Uint64(body))
+		}
+		return nil
 	case idTimecode:
 		var v struct{ Timecode uint64 }
 		err := r.element(id, size, &v)
@@ -221,6 +267,8 @@ func (r *Reader) step() error {
 		return r.tracks(size)
 	case idCues:
 		return r.readCues(size)
+	case idSeekHead:
+		return r.seekHead(size)
 	case idSimpleBlock:
 		body, err := r.bytes(size)
 		if err != nil {
@@ -250,16 +298,26 @@ func (r *Reader) step() error {
 
 func (r *Reader) queue(b ebml.Block, key bool) {
 	at := (r.cluster + int64(b.Timecode)) * r.scale
-	for _, data := range b.Data {
-		r.pending = append(r.pending, Frame{Track: b.TrackNumber, Time: at, Data: data, Key: key})
+	var step int64
+	for _, t := range []*Track{r.track, r.other} {
+		if t != nil && t.Number == b.TrackNumber {
+			step = int64(t.FrameDuration)
+		}
+	}
+	for i, data := range b.Data {
+		r.pending = append(
+			r.pending,
+			Frame{Track: b.TrackNumber, Time: at + int64(i)*step, Data: data, Key: key},
+		)
 	}
 }
 
 type trackEntry struct {
-	TrackNumber  uint64
-	CodecID      string
-	CodecPrivate []byte
-	Audio        struct {
+	TrackNumber     uint64
+	CodecID         string
+	CodecPrivate    []byte
+	DefaultDuration uint64
+	Audio           struct {
 		SamplingFrequency float64
 		Channels          uint64
 	}
@@ -288,6 +346,8 @@ func (r *Reader) tracks(size int64) error {
 			Channels: int(e.Audio.Channels),
 			Width:    int(e.Video.PixelWidth),
 			Height:   int(e.Video.PixelHeight),
+
+			FrameDuration: time.Duration(e.DefaultDuration),
 		}
 		switch {
 		case r.track == nil && t.Codec[0] == r.kind:
@@ -319,6 +379,30 @@ func (r *Reader) readCues(size int64) error {
 			time: int64(p.CueTime),
 			pos:  int64(p.CueTrackPositions[0].CueClusterPosition),
 		})
+	}
+	return nil
+}
+
+func (r *Reader) seekHead(size int64) error {
+	var v struct {
+		SeekHead struct {
+			Seek []struct {
+				SeekID       []byte
+				SeekPosition uint64
+			}
+		}
+	}
+	if err := r.element(idSeekHead, size, &v); err != nil {
+		return err
+	}
+	for _, s := range v.SeekHead.Seek {
+		var id uint64
+		for _, b := range s.SeekID {
+			id = id<<8 | uint64(b)
+		}
+		if id == idCues {
+			r.cuesAt = int64(s.SeekPosition)
+		}
 	}
 	return nil
 }

@@ -8,8 +8,9 @@ import (
 )
 
 type Apps struct {
-	Order []string `json:"order"`
-	Dock  []string `json:"dock"`
+	Order  []string `json:"order"`
+	Dock   []string `json:"dock"`
+	Hidden []string `json:"hidden"`
 	// Sections moves apps between the Apps screen's sections, by app ID; an app
 	// left out sits in its own.
 	Sections map[string]string `json:"sections,omitempty"`
@@ -66,6 +67,7 @@ const (
 	AppTV         = "tv"
 	AppWeb        = "web"
 	AppYouTube    = "youtube"
+	AppIPTV       = "iptv"
 )
 
 func DefaultApps() Apps { return Apps{Dock: []string{AppPlayer, AppCalls}, Icons: AppIconsMedium} }
@@ -73,6 +75,7 @@ func DefaultApps() Apps { return Apps{Dock: []string{AppPlayer, AppCalls}, Icons
 func (a Apps) Clone() Apps {
 	a.Order = slices.Clone(a.Order)
 	a.Dock = slices.Clone(a.Dock)
+	a.Hidden = slices.Clone(a.Hidden)
 	a.Sections = maps.Clone(a.Sections)
 	a.Groups = slices.Clone(a.Groups)
 	return a

@@ -18,6 +18,7 @@ type Ranged struct {
 	url    string
 	chunk  int64
 	ahead  int
+	window int64
 	parent context.Context
 	ask    Ask
 	renew  func(ctx context.Context) (string, error)
@@ -55,14 +56,18 @@ type Chunks struct {
 	Retry time.Duration
 }
 
-const retries = 6
+const (
+	retries   = 6
+	maxQueued = 64
+)
 
 func NewRanged(ctx context.Context, client *http.Client, url string, size int64, c Chunks) *Ranged {
 	if c.Ahead < 1 {
 		c.Ahead = 1
 	}
 	r := &Ranged{
-		client: client, url: url, chunk: c.Size, ahead: c.Ahead, parent: ctx, size: size,
+		client: client, url: url, chunk: c.Size, ahead: c.Ahead, window: c.Size * int64(c.Ahead),
+		parent: ctx, size: size,
 		ask: c.Ask, renew: c.Renew, rate: c.Rate, lead: c.Lead, retry: c.Retry,
 		moved: make(chan struct{}, 1),
 	}
@@ -78,50 +83,115 @@ func (r *Ranged) Size() int64 {
 
 func (r *Ranged) start(from int64) {
 	ctx, cancel := context.WithCancel(r.parent)
-	chunks := make(chan piece, r.ahead)
+	chunks := make(chan piece)
 	r.cancel, r.chunks, r.cur, r.pos = cancel, chunks, nil, from
 	go r.fetch(ctx, chunks, from)
 }
 
+type fetched struct {
+	data  []byte
+	asked int64
+	total int64
+	err   error
+}
+
+func (r *Ranged) SetWindow(bytes int64) {
+	r.mu.Lock()
+	r.window = max(bytes, r.chunk)
+	r.mu.Unlock()
+	select {
+	case r.moved <- struct{}{}:
+	default:
+	}
+}
+
 func (r *Ranged) fetch(ctx context.Context, out chan<- piece, from int64) {
 	defer close(out)
-	for off := from; ; off += r.chunk {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	pending := make(chan chan fetched, maxQueued)
+	sized := make(chan struct{})
+	go r.launch(ctx, pending, sized, from)
+	first := true
+	for res := range pending {
+		var f fetched
+		select {
+		case f = <-res:
+		case <-ctx.Done():
+			return
+		}
+		if f.total > 0 {
+			r.mu.Lock()
+			r.size = f.total
+			r.mu.Unlock()
+		}
+		if first {
+			close(sized)
+			first = false
+		}
+		select {
+		case out <- piece{data: f.data, err: f.err}:
+		case <-ctx.Done():
+			return
+		}
+		if f.err != nil || int64(len(f.data)) < f.asked {
+			return
+		}
+	}
+}
+
+func (r *Ranged) launch(
+	ctx context.Context,
+	pending chan<- chan fetched,
+	sized <-chan struct{},
+	from int64,
+) {
+	defer close(pending)
+	slots := make(chan struct{}, r.ahead)
+	for off, size := from, r.chunk; ; off += size {
+		if off > from {
+			select {
+			case <-sized:
+			case <-ctx.Done():
+				return
+			}
+		}
 		r.mu.Lock()
-		size := r.size
+		whole := r.size
 		r.mu.Unlock()
-		if size > 0 && off >= size {
+		if whole > 0 && off >= whole {
 			return
 		}
 		if !r.await(ctx, off) {
 			return
 		}
-
-		data, total, err := r.get(ctx, off, off > from)
-		if total > 0 {
-			r.mu.Lock()
-			r.size = total
-			r.mu.Unlock()
-		}
 		select {
-		case out <- piece{data: data, err: err}:
+		case slots <- struct{}{}:
 		case <-ctx.Done():
 			return
 		}
-		if err != nil || int64(len(data)) < r.chunk {
+		res := make(chan fetched, 1)
+		select {
+		case pending <- res:
+		case <-ctx.Done():
 			return
 		}
+		go func(off, size int64) {
+			data, total, err := r.get(ctx, off, size, off > from)
+			<-slots
+			res <- fetched{data: data, asked: size, total: total, err: err}
+		}(off, size)
 	}
 }
 
 func (r *Ranged) await(ctx context.Context, off int64) bool {
-	if r.rate <= 0 {
-		return ctx.Err() == nil
-	}
-	room := r.rate * int64(r.lead) / int64(time.Second)
 	for {
 		r.mu.Lock()
-		pos := r.pos
+		pos, room := r.pos, r.window
 		r.mu.Unlock()
+		if r.rate > 0 {
+			room = min(room, r.rate*int64(r.lead)/int64(time.Second))
+		}
 		if off-pos <= room {
 			return ctx.Err() == nil
 		}
@@ -147,14 +217,37 @@ func wait(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-func (r *Ranged) get(ctx context.Context, off int64, later bool) ([]byte, int64, error) {
-	data, total, err := r.once(ctx, off)
+func (r *Ranged) whole(ctx context.Context, off, size int64) ([]byte, int64, error) {
+	data, total, err := r.once(ctx, off, size)
+	for n := 0; errors.Is(err, io.ErrUnexpectedEOF) && int64(len(data)) < size && n < retries; n++ {
+		slog.Warn(
+			"fetch resumes a cut reply",
+			"at",
+			off,
+			"got",
+			len(data),
+			"of",
+			size,
+			"attempt",
+			n+1,
+		)
+		var more []byte
+		var t int64
+		more, t, err = r.once(ctx, off+int64(len(data)), size-int64(len(data)))
+		data = append(data, more...)
+		total = max(total, t)
+	}
+	return data, total, err
+}
+
+func (r *Ranged) get(ctx context.Context, off, size int64, later bool) ([]byte, int64, error) {
+	data, total, err := r.whole(ctx, off, size)
 	for n := 0; later && r.rate > 0 && errors.Is(err, errRefused) && n < retries; n++ {
 		slog.Warn("fetch retry", "at", off, "attempt", n+1, "in", r.retry)
 		if !wait(ctx, r.retry) {
 			return nil, 0, ctx.Err()
 		}
-		data, total, err = r.once(ctx, off)
+		data, total, err = r.whole(ctx, off, size)
 	}
 	if !errors.Is(err, errRefused) || r.renew == nil {
 		return data, total, err
@@ -167,12 +260,12 @@ func (r *Ranged) get(ctx context.Context, off int64, later bool) ([]byte, int64,
 	r.mu.Lock()
 	r.url = fresh
 	r.mu.Unlock()
-	return r.once(ctx, off)
+	return r.whole(ctx, off, size)
 }
 
 var errRefused = errors.New("fetch: refused")
 
-func (r *Ranged) once(ctx context.Context, off int64) ([]byte, int64, error) {
+func (r *Ranged) once(ctx context.Context, off, size int64) ([]byte, int64, error) {
 	r.mu.Lock()
 	url := r.url
 	r.mu.Unlock()
@@ -181,7 +274,7 @@ func (r *Ranged) once(ctx context.Context, off int64) ([]byte, int64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	to := off + r.chunk - 1
+	to := off + size - 1
 	span := fmt.Sprintf("%d-%d", off, to)
 	req.Header.Set("Range", "bytes="+span)
 	if r.ask != nil {
@@ -191,7 +284,7 @@ func (r *Ranged) once(ctx context.Context, off int64) ([]byte, int64, error) {
 	began := time.Now()
 	resp, err := r.client.Do(req)
 	if err != nil {
-		slog.Warn("fetch", "range", span, "size", r.chunk, "err", err, "took", time.Since(began))
+		slog.Warn("fetch", "range", span, "size", size, "err", err, "took", time.Since(began))
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
@@ -203,7 +296,7 @@ func (r *Ranged) once(ctx context.Context, off int64) ([]byte, int64, error) {
 			"range",
 			span,
 			"size",
-			r.chunk,
+			size,
 			"status",
 			resp.Status,
 			"took",
@@ -224,13 +317,13 @@ func (r *Ranged) once(ctx context.Context, off int64) ([]byte, int64, error) {
 	case resp.StatusCode == http.StatusRequestedRangeNotSatisfiable:
 		return nil, 0, nil
 	case resp.StatusCode == http.StatusOK && off == 0:
-		data, err := io.ReadAll(io.LimitReader(resp.Body, r.chunk+1))
+		data, err := io.ReadAll(io.LimitReader(resp.Body, size+1))
 		slog.Debug(
 			"fetch",
 			"range",
 			span,
 			"size",
-			r.chunk,
+			size,
 			"status",
 			resp.Status,
 			"got",
@@ -238,7 +331,7 @@ func (r *Ranged) once(ctx context.Context, off int64) ([]byte, int64, error) {
 			"took",
 			time.Since(began),
 		)
-		if int64(len(data)) > r.chunk {
+		if int64(len(data)) > size {
 			return nil, 0, fmt.Errorf("fetch: %s ignores ranges", url)
 		}
 		return data, int64(len(data)), err
@@ -247,8 +340,8 @@ func (r *Ranged) once(ctx context.Context, off int64) ([]byte, int64, error) {
 	default:
 		return nil, 0, fmt.Errorf("fetch: range %s: %s", span, resp.Status)
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, r.chunk))
-	slog.Debug("fetch", "range", span, "size", r.chunk, "status", resp.Status, "got", len(data),
+	data, err := io.ReadAll(io.LimitReader(resp.Body, size))
+	slog.Debug("fetch", "range", span, "size", size, "status", resp.Status, "got", len(data),
 		"content-range", resp.Header.Get("Content-Range"), "took", time.Since(began), "err", err)
 	return data, total(resp.Header.Get("Content-Range")), err
 }
@@ -312,7 +405,7 @@ func (r *Ranged) From(off int64) {
 
 func (r *Ranged) Seek(offset int64, whence int) (int64, error) {
 	r.mu.Lock()
-	pos, size, near := r.pos, r.size, r.chunk*int64(r.ahead)
+	pos, size, near := r.pos, r.size, r.window
 	r.mu.Unlock()
 	to := offset
 	switch whence {

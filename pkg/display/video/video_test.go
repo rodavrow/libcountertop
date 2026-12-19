@@ -1,7 +1,10 @@
 package video
 
 import (
+	"bytes"
 	"image"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -10,6 +13,98 @@ import (
 )
 
 var hd = image.Pt(1920, 1080)
+
+func TestAKeyframeNamesItsFormat(t *testing.T) {
+	avc := []byte{
+		0x67, 0x42, 0xc0, 0x0a, 0xd9, 0x04, 0x26, 0xc0, 0x44, 0x00, 0x00, 0x03,
+		0x00, 0x04, 0x00, 0x00, 0x03, 0x00, 0x50, 0x3c, 0x48, 0x99, 0x20,
+	}
+	hevc := []byte{
+		0x42, 0x01, 0x01, 0x02, 0x20, 0x00, 0x00, 0x03, 0x00, 0x90, 0x00, 0x00, 0x03, 0x00,
+		0x00, 0x03, 0x00, 0x1e, 0xa0, 0x20, 0x81, 0x04, 0xd9, 0x65, 0x66, 0x92, 0x4c, 0xaf,
+		0x01, 0x68, 0x08, 0x00, 0x00, 0x03, 0x00, 0x08, 0x00, 0x00, 0x03, 0x00, 0x50, 0x40,
+	}
+	frame := func(nal []byte) []byte {
+		return slices.Concat(
+			[]byte{0, 0, 0, 1, 0x09, 0xf0, 0, 0, 0, 1},
+			nal,
+			[]byte{0, 0, 1, 0x65, 0x88},
+		)
+	}
+	for _, c := range []struct {
+		codec uint32
+		data  []byte
+		want  string
+	}{
+		{surface.AVC, frame(avc), "H.264 Baseline level 1.0"},
+		{surface.HEVC, frame(hevc), "HEVC Main 10 level 1.0 10-bit"},
+		{surface.VP9, []byte{0x82}, "VP9"},
+	} {
+		if got := describe(c.codec, c.data); !strings.HasPrefix(got, c.want) {
+			t.Errorf("described %q, want it to start %q", got, c.want)
+		}
+	}
+	if got := describe(surface.AVC, []byte{0, 0, 1, 0x65, 0x88}); got != "" {
+		t.Errorf("a frame without an SPS described as %q", got)
+	}
+}
+
+func TestAnMPEG4KeyframeSplitsIntoHeaderAndPicture(t *testing.T) {
+	head := []byte{
+		0,
+		0,
+		1,
+		0xb0,
+		0x03,
+		0,
+		0,
+		1,
+		0xb5,
+		0x0b,
+		0,
+		0,
+		1,
+		0,
+		0,
+		0,
+		1,
+		0x20,
+		0x00,
+		0x06,
+		0x84,
+	}
+	picture := []byte{0, 0, 1, 0xb6, 0x10, 0x60, 0x4b}
+	got, rest := mpeg4Header(surface.MPEG4, slices.Concat(head, picture))
+	if !bytes.Equal(got, head) || !bytes.Equal(rest, picture) {
+		t.Errorf("split into % x and % x, want the headers then the picture", got, rest)
+	}
+	if got, rest := mpeg4Header(surface.MPEG4, picture); got != nil || !bytes.Equal(rest, picture) {
+		t.Errorf("a frame that starts with its picture split off % x", got)
+	}
+	if got, _ := mpeg4Header(surface.AVC, slices.Concat(head, picture)); got != nil {
+		t.Errorf("an H.264 frame split off % x", got)
+	}
+}
+
+func TestAnH264LevelAboveTheMostIsCapped(t *testing.T) {
+	frame := []byte{
+		0, 0, 0, 1, 0x09, 0xf0,
+		0, 0, 0, 1, 0x67, 0x64, 0x00, 42, 0xac,
+		0, 0, 0, 1, 0x68, 0xee,
+		0, 0, 1, 0x65, 0x88, 42, 42,
+	}
+	want := bytes.Clone(frame)
+	want[13] = maxH264Level
+	capH264Level(frame)
+	if !bytes.Equal(frame, want) {
+		t.Errorf("frame % x, want % x", frame, want)
+	}
+	low := []byte{0, 0, 0, 1, 0x67, 0x64, 0x00, 40, 0xac}
+	kept := bytes.Clone(low)
+	if capH264Level(low); !bytes.Equal(low, kept) {
+		t.Errorf("a level under the most changed to % x", low)
+	}
+}
 
 func TestANewPictureSizeIsPlacedThroughTheOpenLayer(t *testing.T) {
 	x, y, m, at := placement(
@@ -25,6 +120,35 @@ func TestANewPictureSizeIsPlacedThroughTheOpenLayer(t *testing.T) {
 	}
 	if at != (geometry.Rect{X: 107, Y: 0, W: 1066, H: 800}) {
 		t.Errorf("at %+v, want the 4:3 picture pillarboxed", at)
+	}
+}
+
+func TestAFloatingPictureFitsItsWindow(t *testing.T) {
+	window := geometry.Rect{X: 858, Y: 546, W: 384, H: 216}
+	x, y, m, at := floating(geometry.Rotate0, 1280, 800, hd, hd, window)
+	if x != 858 || y != 546 || at != window {
+		t.Fatalf("placed at %v,%v in %v", x, y, at)
+	}
+	if m.DsDx != 0.2 || m.DsDy != 0.2 {
+		t.Fatalf("matrix %+v", m)
+	}
+}
+
+func TestATallPictureThroughAWideLayerFillsATallWindow(t *testing.T) {
+	window := geometry.Rect{X: 858, Y: 400, W: 225, H: 400}
+	_, _, m, at := floating(
+		geometry.Rotate0,
+		1280,
+		800,
+		image.Pt(640, 360),
+		image.Pt(360, 640),
+		window,
+	)
+	if at != window {
+		t.Fatalf("placed in %v, want %v", at, window)
+	}
+	if m.DsDx != 225.0/640 || m.DsDy != 400.0/360 {
+		t.Fatalf("matrix %+v", m)
 	}
 }
 

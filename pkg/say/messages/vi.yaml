@@ -254,10 +254,13 @@ apps:
   setting:
     icons:
       _: "Cỡ biểu tượng"
-      help: "Kích thước biểu tượng trên màn hình Ứng dụng; tự thu nhỏ nếu không đủ chỗ"
+      help: "Kích thước biểu tượng trên màn hình Ứng dụng"
     dock:
       _: Ứng dụng trên dock
       help: Mã ứng dụng trên dock, cách nhau bằng dấu phẩy, theo thứ tự ứng dụng
+    hidden:
+      _: Ứng dụng ẩn
+      help: Mã ứng dụng không hiện trong danh sách ứng dụng và trên dock, cách nhau bằng dấu phẩy
     order:
       _: Thứ tự ứng dụng
       help: Mã ứng dụng xếp đầu, cách nhau bằng dấu phẩy, theo thứ tự này; các ứng dụng khác theo sau
@@ -298,6 +301,9 @@ assistants:
     gemini:
       _: Từ đánh thức Gemini
       help: Cung cấp từ đánh thức "Hey Google" của Google, tải mô hình khi được chọn
+    follow_up_chime:
+      _: Âm báo hỏi tiếp
+      help: Phát âm báo đánh thức khi nghe tiếp sau một câu trả lời
     known_voices:
       _: Chỉ giọng nói đã nhận diện
       help: Chỉ bắt đầu yêu cầu khi từ đánh thức khớp với hồ sơ giọng nói đã đăng ký
@@ -916,6 +922,43 @@ controls:
     _: Vị trí dock
     hide: Ẩn dock sau
   volume: Vị trí bảng âm lượng
+customdashboards:
+  group:
+    dashboard: Bảng điều khiển {{.N}}
+  on_screen: '{{.Page}} ({{.Screen}})'
+  option:
+    dashboard:
+      none: Không có
+      tessera: Tessera
+    icon:
+      default: Mặc định
+    view:
+      first: Chế độ xem đầu tiên
+  page: Trang {{.N}}
+  screen:
+    dashboard: Bảng điều khiển
+    landscape: Ngang
+    portrait: Dọc
+  setting:
+    app:
+      _: ID ứng dụng
+      help: ID cho hành động mở ứng dụng, chữ thường, chữ số, - và _; để trống dùng {{.ID}}
+    dashboard:
+      _: Bảng điều khiển
+      help: Bảng điều khiển Home Assistant hoặc Tessera mà ứng dụng mở; Không có sẽ gỡ ứng dụng
+    icon:
+      _: Biểu tượng
+      help: Biểu tượng trong Ứng dụng và dock; Mặc định dùng {{.Icon}}
+    name:
+      _: Tên
+      help: Tên ứng dụng trong Ứng dụng và dock
+    tessera:
+      _: Hỗ trợ trang Tessera khi chưa chọn bảng điều khiển Tessera
+    view:
+      _: Chế độ xem
+      help: Chế độ xem của bảng điều khiển hoặc trang Tessera để mở; để trống mở mục đầu tiên
+  tessera_page: Trang Tessera
+  title: Bảng điều khiển tùy chỉnh
 dashboard:
   title: Bảng điều khiển
 datetime:
@@ -1027,6 +1070,7 @@ doorbell:
     chime: Âm thanh chuông cửa
     door:
       events: Nguồn sự kiện chuông cửa {{.N}}
+      full_duplex: Âm thanh song công chuông cửa {{.N}}
       name: Tên chuông cửa {{.N}}
       talk: Nguồn nói chuyện chuông cửa {{.N}}
       video: Nguồn video chuông cửa {{.N}}
@@ -1090,6 +1134,9 @@ doorbell:
       events:
         _: Sự kiện
         help: 'Nguồn sự kiện chuông cửa: Reolink, ONVIF, Home Assistant hoặc tự động'
+      full_duplex:
+        _: Âm thanh song công
+        help: Vẫn nghe được khách khi bạn nói. Có thể có tiếng vọng.
       name:
         _: Tên
         help: Tên cửa hiển thị làm tiêu đề cảnh báo và chế độ xem trực tiếp
@@ -1197,6 +1244,9 @@ features:
   groups:
     _: Nhóm loa
     hint: Phát trong nhóm loa Google Home
+  iptv:
+    _: IPTV
+    hint: Máy chủ và tài khoản
   jellyfin:
     _: Jellyfin
     hint: Máy chủ và đăng nhập
@@ -1700,6 +1750,55 @@ ink:
   red: Đỏ
   theme: Giao diện
   violet: Tím
+iptv:
+  all: Tất cả kênh
+  app: IPTV
+  connecting: Đang kết nối máy chủ IPTV…
+  empty: Không có kênh
+  expires: Tài khoản hết hạn
+  find: Tìm kênh
+  group:
+    iptv: IPTV
+  allmovies: Tất cả phim
+  allshows: Tất cả phim bộ
+  cast: 'Diễn viên: {{.Names}}'
+  director: 'Đạo diễn: {{.Name}}'
+  episode: 'Tập {{.N}}'
+  findmovies: Tìm phim
+  findshows: Tìm phim bộ
+  hours: '{{.N}} giờ'
+  hours_minutes: '{{.H}} giờ {{.M}} phút'
+  kinds: '{{.N}} danh mục'
+  live: Truyền hình trực tiếp
+  minutes: '{{.N}} phút'
+  movies: Phim
+  none: Chưa có gì ở đây
+  play: Phát
+  season: 'Mùa {{.N}}'
+  series: Phim bộ
+  noaccount: Nhập máy chủ, tên người dùng và mật khẩu IPTV trong Cài đặt
+  noguide: Không có lịch phát sóng
+  nothing: Không tìm thấy kênh
+  refused: Máy chủ IPTV đã từ chối tài khoản này
+  setting:
+    password:
+      _: Mật khẩu
+      help: Mật khẩu tài khoản IPTV của bạn
+    server:
+      _: Máy chủ
+      help: Địa chỉ máy chủ Xtream Codes của nhà cung cấp IPTV, ví dụ tv.example.com:8080; không có giao thức thì dùng http
+    username:
+      _: Tên người dùng
+      help: Tên người dùng tài khoản IPTV của bạn
+  starting: đang mở…
+  status:
+    _: Trạng thái
+    connecting: Đang kết nối…
+    noaccount: Chưa có tài khoản
+    ready: Đã kết nối
+    refused: Tài khoản bị từ chối
+    unreachable: Không kết nối được máy chủ
+  unreachable: Không kết nối được máy chủ IPTV
 jellyfin:
   app: Jellyfin
   asking: Đang lấy mã đăng nhập…
@@ -1750,7 +1849,6 @@ jellyfin:
     signing: Đang đăng nhập…
     unreachable: Không kết nối được máy chủ
     noserver: Chưa đặt máy chủ
-  cantplay: Không thể phát nội dung này ở đây
   empty: Chưa có gì ở đây
   episode: S{{.S}} E{{.E}}
   episodes: '{{.N}} tập'
@@ -1920,6 +2018,9 @@ media:
     mini:
       _: Trình phát thu nhỏ
       help: Hiển thị thanh trình phát nhỏ khi đang phát và không có trang nào mở
+    picture_size:
+      _: Hình trong hình
+      help: Chiều rộng của video thu nhỏ, tính theo phần trăm cạnh dài của màn hình; 0 để tắt
     player:
       _: Trình phát khi khởi động
       help: Có mở thẻ trình phát đầy đủ khi bắt đầu phát hay không
@@ -1986,6 +2087,7 @@ music:
     radio: Đài phát thanh
     track: Bài hát
   library: Thư viện
+  mine: Ở đây
   next: Phát tiếp
   none: Không có loa Music Assistant
   nothing: Không có gì ở đây
@@ -2205,7 +2307,6 @@ player:
 plex:
   app: Plex
   asking: Đang lấy mã đăng nhập…
-  cantplay: Không thể phát nội dung này ở đây
   connecting: Đang kết nối Plex…
   empty: Chưa có gì ở đây
   episode: S{{.S}} E{{.E}}
@@ -2922,7 +3023,6 @@ twitch:
     rating: Đánh giá
     played: Xem gần đây
     runtime: Thời lượng
-  cantplay: Không thể phát nội dung này ở đây
   empty: Chưa có gì ở đây
   episode: S{{.S}} E{{.E}}
   fromstart: Phát từ đầu

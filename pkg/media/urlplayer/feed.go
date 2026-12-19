@@ -53,7 +53,7 @@ type Keys interface {
 	Sound(t cenc.Track, s cenc.Sample) error
 	Begin(at time.Duration)
 	Read(pcm []int16) (int, error)
-	Video(width, height int) playback.Picture
+	Video(codec uint32, width, height int) playback.Picture
 	Origin() (time.Duration, bool)
 	Fail(err error)
 	Close()
@@ -606,6 +606,15 @@ func (l *lane) sealedInit(t cenc.Track) error {
 		l.video, l.width, l.height = true, t.Width, t.Height
 		config := avcConfig(t.LengthSize, t.SPS, t.PPS)
 		l.config = &config
+	case "hvc1", "hev1":
+		if len(t.VPS) == 0 || len(t.SPS) == 0 || len(t.PPS) == 0 {
+			return fmt.Errorf("%w: protected HEVC without VPS, SPS and PPS", errUnplayable)
+		}
+		config, w, h, err := hevcConfig(t.VPS[0], t.SPS[0], t.PPS[0])
+		if err != nil {
+			return err
+		}
+		l.video, l.width, l.height, l.config = true, w, h, &config
 	case "mp4a":
 		l.sound = sound{name: codecAACName, private: t.Config, rate: t.Rate}
 	default:
@@ -793,14 +802,5 @@ func (p *Player) Feeds(mimeType string, width, height, rate int) bool {
 }
 
 func (p *Player) Seals(mimeType string, width, height, rate int) bool {
-	if !p.Feeds(mimeType, width, height, rate) {
-		return false
-	}
-	_, params, _ := mime.ParseMediaType(mimeType)
-	for name := range strings.SplitSeq(params["codecs"], ",") {
-		if c, _ := parseCodec(strings.TrimSpace(name)); c == codecHEVC {
-			return false
-		}
-	}
-	return true
+	return p.Feeds(mimeType, width, height, rate)
 }

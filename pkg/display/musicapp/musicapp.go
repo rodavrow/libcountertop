@@ -61,6 +61,12 @@ type Options struct {
 	Client *http.Client
 	Gate   func(*gogui.Window) gogui.View
 	Redraw func()
+	Player Player
+}
+
+type Player interface {
+	Active() bool
+	Open()
 }
 
 type View struct{}
@@ -112,6 +118,19 @@ func (a *App) App() apps.App {
 			a.o.Shell.Push(a.view)
 		},
 	}
+}
+
+func (a *App) OpenHere() {
+	a.mu.Lock()
+	a.chosen, a.tab, a.opened = "", playingTab, nil
+	a.mu.Unlock()
+	a.o.Music.Refresh()
+	a.o.Shell.Push(a.view)
+}
+
+func (a *App) toPlayer() {
+	a.o.Shell.Remove(a.view)
+	a.o.Player.Open()
 }
 
 func (a *App) Screen(v shell.View) *navigation.Screen {

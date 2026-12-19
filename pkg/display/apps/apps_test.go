@@ -65,6 +65,15 @@ func labels(entries []drawer.Entry) []string {
 	return out
 }
 
+func TestARemovedAppLeavesTheList(t *testing.T) {
+	a, _, _ := rig(t)
+	a.Remove(schema.AppCalls)
+	a.Remove("never-added")
+	if got := appIDs(a.List()); !slices.Equal(got, []string{schema.AppPlayer, "notes"}) {
+		t.Errorf("apps %v, want the player and notes", got)
+	}
+}
+
 func TestTheSavedOrderComesFirstAndUnknownAppsAreSkipped(t *testing.T) {
 	got := appIDs(ordered(
 		[]App{named("player"), named("calls"), named("notes")},
@@ -192,5 +201,66 @@ func TestOpenNamedListsTheAppsWhenNothingMatches(t *testing.T) {
 	}
 	if woke {
 		t.Error("the screen woke for an app that does not exist")
+	}
+}
+
+func TestAHiddenAppStillOpensByName(t *testing.T) {
+	a, st, _ := rig(t)
+	opened := false
+	a.Add(App{ID: "extra", Open: func() { opened = true }})
+	if err := st.Update(func(c *schema.Apps) { c.Hidden = []string{"extra"} }); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.OpenNamed("extra"); err != nil {
+		t.Fatal(err)
+	}
+	if !opened {
+		t.Error("the hidden app did not open")
+	}
+}
+
+func TestHiddenAppsAreLeftOutOfTheList(t *testing.T) {
+	a, st, _ := rig(t)
+	if err := st.Update(func(c *schema.Apps) { c.Hidden = []string{"notes"} }); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := appIDs(a.List()), []string{"player", "calls"}; !slices.Equal(got, want) {
+		t.Errorf("list %v, want %v", got, want)
+	}
+}
+
+func TestHiddenAppsAreLeftOutOfTheDockEvenWhenStarred(t *testing.T) {
+	a, st, _ := rig(t)
+	a.SetDocked("notes", true)
+	if err := st.Update(func(c *schema.Apps) { c.Hidden = []string{"notes"} }); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, want := labels(a.Dock()), []string{"player", "calls"}; !slices.Equal(got, want) {
+		t.Errorf("dock %v, want %v", got, want)
+	}
+}
+
+func TestTheHiddenRowReadsAndWritesIDs(t *testing.T) {
+	tb := NewTable()
+	var c schema.Apps
+	if err := tb.MustRow("hidden").Write(&c, " youtube, ,twitch "); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"youtube", "twitch"}; !slices.Equal(c.Hidden, want) {
+		t.Errorf("hidden %v, want %v", c.Hidden, want)
+	}
+	if got := tb.MustRow("hidden").Read(&c); got != "youtube,twitch" {
+		t.Errorf("read %q", got)
+	}
+}
+
+func TestCloneCopiesTheHiddenList(t *testing.T) {
+	a := schema.Apps{Hidden: []string{"youtube"}}
+	b := a.Clone()
+	b.Hidden[0] = "twitch"
+	if a.Hidden[0] != "youtube" {
+		t.Error("Clone shares the hidden list")
 	}
 }

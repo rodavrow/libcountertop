@@ -78,6 +78,7 @@ type playing struct {
 	kept    []int16
 	paused  bool
 	waiting bool
+	target  *time.Duration
 	base    uint64
 
 	art     picture
@@ -317,6 +318,10 @@ func (o *Output) fail(err error, unseen bool) {
 	idle := o.cur == nil
 	o.mu.Unlock()
 	if screen := o.options.Screen; screen != nil && (idle || unseen) {
+		if !screen.Held() {
+			screen.Hold(o.standby)
+			defer screen.Release(false)
+		}
 		screen.Fail(err.Error())
 	}
 	o.options.Media().Changed()
@@ -455,11 +460,34 @@ func (o *Output) Resume(src playback.Source) {
 	o.options.Media().Changed()
 }
 
+func (o *Output) Seek(src playback.Source, to time.Duration) {
+	o.feed.Lock()
+	o.mu.Lock()
+	p := o.cur
+	if p == nil || p.src != src {
+		o.mu.Unlock()
+		o.feed.Unlock()
+		return
+	}
+	p.target = &to
+	held := p.waiting
+	p.waiting = true
+	o.mu.Unlock()
+	if !held {
+		o.aside()
+	}
+	o.feed.Unlock()
+	if screen := o.options.Screen; screen != nil {
+		screen.Loading(true)
+	}
+	o.options.Media().Changed()
+}
+
 func (o *Output) waiting(p *playing, w bool) {
 	o.feed.Lock()
 	defer o.feed.Unlock()
 	o.mu.Lock()
-	if o.cur != p || p.waiting == w {
+	if o.cur != p || p.waiting == w || p.target != nil {
 		o.mu.Unlock()
 		return
 	}
@@ -475,7 +503,7 @@ func (o *Output) waiting(p *playing, w bool) {
 }
 
 func (o *Output) clock(p *playing) (time.Duration, bool) {
-	at, paused := o.Position(p.src)
+	at, paused := o.heard(p.src)
 	o.mu.Lock()
 	waiting := p.waiting
 	o.mu.Unlock()
@@ -483,6 +511,20 @@ func (o *Output) clock(p *playing) (time.Duration, bool) {
 }
 
 func (o *Output) Position(src playback.Source) (time.Duration, bool) {
+	o.mu.Lock()
+	var target *time.Duration
+	if o.cur != nil && o.cur.src == src {
+		target = o.cur.target
+	}
+	o.mu.Unlock()
+	if target != nil {
+		_, paused := o.heard(src)
+		return *target, paused
+	}
+	return o.heard(src)
+}
+
+func (o *Output) heard(src playback.Source) (time.Duration, bool) {
 	o.mu.Lock()
 	p := o.cur
 	if p == nil || p.src != src {

@@ -1,6 +1,7 @@
 package urlplayer
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -80,24 +81,17 @@ func hevcConfig(vps, sps, pps []byte) (nalConfig, int, int, error) {
 	if err := s.Unmarshal(sps); err != nil {
 		return nalConfig{}, 0, 0, err
 	}
-	if s.ProfileTierLevel.GeneralProfileIdc != hevcMain || s.BitDepthLumaMinus8 != 0 {
-		return nalConfig{}, 0, 0, fmt.Errorf(
-			"%w: HEVC profile %d at %d bits",
-			errUnplayable,
-			s.ProfileTierLevel.GeneralProfileIdc,
-			s.BitDepthLumaMinus8+8,
-		)
+	c := nalConfig{
+		codec:      playback.HEVC,
+		lengthSize: 4,
+		params:     [][]byte{vps, sps, pps},
 	}
-	c := nalConfig{codec: playback.HEVC, lengthSize: 4, params: [][]byte{vps, sps, pps}}
 	return c, s.Width(), s.Height(), nil
 }
 
 func parseHEVCConfig(b []byte) (nalConfig, error) {
 	if len(b) < 23 || b[0] != 1 {
 		return nalConfig{}, errors.New("urlplayer: not an hvcC record")
-	}
-	if b[1]&0x1f != hevcMain {
-		return nalConfig{}, fmt.Errorf("%w: HEVC profile %d", errUnplayable, b[1]&0x1f)
 	}
 	sets := map[h265.NALUType][][]byte{}
 	at := 23
@@ -132,7 +126,31 @@ func parseHEVCConfig(b []byte) (nalConfig, error) {
 	}, nil
 }
 
+func (c nalConfig) frame(data []byte, key bool) ([]byte, error) {
+	if c.codec == playback.MPEG4 {
+		if key && bytes.HasPrefix(data, []byte{0, 0, 1, 0xb6}) {
+			return slices.Concat(slices.Concat(c.params...), data), nil
+		}
+		return data, nil
+	}
+	au, err := c.units(data)
+	if err != nil {
+		return nil, err
+	}
+	if key {
+		au = slices.Concat(c.params, au)
+	}
+	return h264.AnnexB(au).Marshal()
+}
+
 func (c nalConfig) units(data []byte) ([][]byte, error) {
+	if c.lengthSize == 0 {
+		var au h264.AnnexB
+		if err := au.Unmarshal(data); err != nil {
+			return nil, fmt.Errorf("urlplayer: %w", err)
+		}
+		return au, nil
+	}
 	var out [][]byte
 	for len(data) > 0 {
 		if len(data) < c.lengthSize {
@@ -214,7 +232,12 @@ func matroskaPicture(codec string, private []byte, width, height int) (*picture,
 }
 
 func (p *picture) playback() playback.Picture {
-	return playback.Picture{Codec: p.config.codec, Width: p.width, Height: p.height, Next: p.next}
+	return playback.Picture{
+		Codec:  p.config.codec,
+		Width:  p.width,
+		Height: p.height,
+		Next:   p.next,
+	}
 }
 
 func (p *picture) push(ctx context.Context, s sample) {
@@ -225,14 +248,7 @@ func (p *picture) push(ctx context.Context, s sample) {
 	if s.config != nil {
 		c = *s.config
 	}
-	au, err := c.units(s.data)
-	if err != nil {
-		return
-	}
-	if s.key {
-		au = slices.Concat(c.params, au)
-	}
-	data, err := h264.AnnexB(au).Marshal()
+	data, err := c.frame(s.data, s.key)
 	if err != nil {
 		return
 	}

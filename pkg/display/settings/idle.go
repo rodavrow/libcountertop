@@ -83,6 +83,8 @@ type PlayerStart interface {
 	SetPlayerStart(config.PlayerStart)
 	Mini() bool
 	SetMini(bool)
+	PictureSize() int
+	SetPictureSize(int)
 	Background() bool
 	SetBackground(bool)
 	Autoplay() bool

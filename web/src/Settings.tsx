@@ -21,6 +21,7 @@ type Props = {
 export function tabFor(section: Section, focus: string): string {
   if (!focus) return "";
   for (const [i, g] of section.groups.entries()) {
+    if (!g.title) continue;
     const id = groupID(section.slug, i);
     if (focus === id || g.entries.some(({ field }) => field.id === focus)) return id;
   }
@@ -29,7 +30,9 @@ export function tabFor(section: Section, focus: string): string {
 
 export function Settings({ section, focus, change, extra, extras, restartNeeded }: Props) {
   const showNote = !!section.note && (!section.noteOnRestart || !!restartNeeded);
-  const first = groupID(section.slug, 0);
+  const top = section.groups.filter((g) => !g.title);
+  const titled = section.groups.map((g, i) => ({ g, i })).filter(({ g }) => !!g.title);
+  const first = groupID(section.slug, titled[0]?.i ?? 0);
   const [tab, setTab] = useState(() => tabFor(section, focus) || first);
   useEffect(() => setTab(tabFor(section, focus) || first), [section.key, focus]);
 
@@ -66,8 +69,11 @@ export function Settings({ section, focus, change, extra, extras, restartNeeded 
         </Alert>
       )}
       {extra}
-      {section.groups.length < 2 ? (
-        section.groups.map((g, i) => (
+      {top.map((g, i) => (
+        <Fragment key={`top-${i}`}>{rows(g)}</Fragment>
+      ))}
+      {titled.length < 2 ? (
+        titled.map(({ g, i }) => (
           <Stack key={g.title} gap={6} id={groupID(section.slug, i)} style={{ scrollMarginTop: 72 }}>
             <Text size="xs" fw={700} c="dimmed" tt="uppercase" lts={0.6} px={4}>
               {g.title}
@@ -85,13 +91,13 @@ export function Settings({ section, focus, change, extra, extras, restartNeeded 
         >
           {/* Many groups wrap onto more rows rather than scrolling out of sight. */}
           <Tabs.List style={{ flexWrap: "wrap", rowGap: 6 }}>
-            {section.groups.map((g, i) => (
+            {titled.map(({ g, i }) => (
               <Tabs.Tab key={g.title} value={groupID(section.slug, i)} style={{ whiteSpace: "nowrap" }}>
                 {g.title}
               </Tabs.Tab>
             ))}
           </Tabs.List>
-          {section.groups.map((g, i) => (
+          {titled.map(({ g, i }) => (
             <Tabs.Panel key={g.title} value={groupID(section.slug, i)} pt="md">
               <div id={groupID(section.slug, i)} style={{ scrollMarginTop: 72 }}>
                 {rows(g)}

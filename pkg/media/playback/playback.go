@@ -14,6 +14,8 @@ const (
 	H264 uint32 = 'H' | '2'<<8 | '6'<<16 | '4'<<24
 	HEVC uint32 = 'H' | 'E'<<8 | 'V'<<16 | 'C'<<24
 	VP9  uint32 = 'V' | 'P'<<8 | '9'<<16 | '0'<<24
+
+	MPEG4 uint32 = 'M' | 'P'<<8 | '4'<<16 | 'V'<<24
 )
 
 type Branded interface {

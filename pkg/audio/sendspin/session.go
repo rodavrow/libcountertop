@@ -121,7 +121,7 @@ func (s *Session) run(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
-			_ = s.client.SendGoodbye("user_request")
+			_ = s.client.SendGoodbye("shutdown")
 			return nil
 
 		case <-s.client.Done():

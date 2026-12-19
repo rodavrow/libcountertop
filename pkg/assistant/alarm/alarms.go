@@ -43,7 +43,7 @@ const (
 type Options struct {
 	Saved   remember.Slot[[]Alarm]
 	Snoozes remember.Slot[map[string]time.Time]
-	Chime   func(c schema.Chime, share float64)
+	Chime   func(c schema.Chime, share float64) (repeatAfter time.Duration)
 	Duck    func() (release func())
 	RingFor func() time.Duration
 	Now     func() time.Time
@@ -516,8 +516,9 @@ func (a *Alarms) sound(ctx context.Context, r *ringing) {
 	start := time.Now()
 	over := time.After(length)
 	for {
+		next := ringEvery
 		if a.opts.Chime != nil && !r.silent {
-			a.opts.Chime(r.alarm.Sound, r.alarm.share(time.Since(start)))
+			next = max(next, a.opts.Chime(r.alarm.Sound, r.alarm.share(time.Since(start))))
 		}
 		select {
 		case <-ctx.Done():
@@ -530,7 +531,7 @@ func (a *Alarms) sound(ctx context.Context, r *ringing) {
 				a.finish(StoppedRangOut)
 			}
 			return
-		case <-time.After(ringEvery):
+		case <-time.After(next):
 		}
 	}
 }

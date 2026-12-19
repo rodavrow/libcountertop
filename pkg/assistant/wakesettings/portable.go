@@ -93,7 +93,18 @@ func (s *Settings) rows(n int) []setting.Setting[schema.Wake] {
 			func(w *schema.WakeWord) *int { return &w.Recordings },
 		),
 	}
-	rows = append(rows, setting.Flag(
+	chime := row("follow_up_chime")
+	chime.Kind = setting.Toggle
+	chime.Read = func(c *schema.Wake) string { return setting.OnOff(!word(c).QuietFollowUp) }
+	chime.Write = func(c *schema.Wake, v string) error {
+		on, ok := setting.Boolean(v)
+		if !ok {
+			return chime.Bad(v, "on or off")
+		}
+		word(c).QuietFollowUp = !on
+		return nil
+	}
+	rows = append(rows, chime, setting.Flag(
 		row("known_voices"),
 		func(c *schema.Wake) *bool { return &word(c).KnownVoices },
 	))

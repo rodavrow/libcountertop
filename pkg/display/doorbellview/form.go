@@ -161,6 +161,11 @@ func (f *form) build() ([]menu.Row, []func(int)) {
 				func(v string) bool { return talkFits(door, schema.DoorbellTalk(v)) },
 			),
 		)
+		add(menu.Row{
+			Label: say.T("doorbell.setting.door.full_duplex"),
+			Kind:  menu.Toggle,
+			On:    door.Duplex,
+		}, func(int) { f.edit(func(d *schema.DoorbellDoor) { d.Duplex = !d.Duplex }) })
 	}
 	if door.Events == schema.FeedAssistant || door.Events == schema.FeedAuto {
 		if door.Video == schema.VideoRTSP {

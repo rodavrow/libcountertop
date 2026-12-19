@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"io"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,7 +13,8 @@ import (
 )
 
 type fakeScreen struct {
-	play func(ctx context.Context, f Feed) error
+	play    func(ctx context.Context, f Feed) error
+	loading atomic.Bool
 }
 
 func (s *fakeScreen) Hold(Controls)                            {}
@@ -21,6 +23,7 @@ func (s *fakeScreen) Held() bool                               { return false }
 func (s *fakeScreen) Release(bool)                             {}
 func (s *fakeScreen) Leave()                                   {}
 func (s *fakeScreen) Say(string)                               {}
+func (s *fakeScreen) Loading(on bool)                          { s.loading.Store(on) }
 func (s *fakeScreen) Fail(string)                              {}
 func (s *fakeScreen) Logo([]byte, uint64)                      {}
 func (s *fakeScreen) Backdrop(*image.RGBA)                     {}
@@ -164,6 +167,46 @@ func TestWaitingForFramesHoldsTheSound(t *testing.T) {
 	f.Waiting(false)
 	if q.Queued() == 0 {
 		t.Error("the sound did not come back with the picture")
+	}
+}
+
+func TestASeekHoldsThePlaybackAtItsTarget(t *testing.T) {
+	got := make(chan Feed, 1)
+	o := screened(func(ctx context.Context, f Feed) error {
+		f.Started()
+		got <- f
+		<-ctx.Done()
+		return nil
+	})
+	q := o.q.(*fakeQueue)
+	src := &loud{}
+	o.Play(src)
+	t.Cleanup(func() { o.Stop(src) })
+	f := <-got
+	filled(t, q)
+
+	o.Seek(src, 42*time.Minute)
+	time.Sleep(200 * time.Millisecond)
+	if n := q.Queued(); n != 0 {
+		t.Errorf("%d frames queued for the speaker while the seek is open", n)
+	}
+	if at, _ := o.Position(src); at != 42*time.Minute {
+		t.Errorf("position %v while seeking, want the target 42m", at)
+	}
+	if !o.options.Screen.(*fakeScreen).loading.Load() {
+		t.Error("the screen was not told it is loading")
+	}
+	f.Waiting(false)
+	time.Sleep(100 * time.Millisecond)
+	if n := q.Queued(); n != 0 {
+		t.Errorf("%d frames queued once the old picture stopped waiting, want the seek to hold", n)
+	}
+	at, running := f.Clock()
+	if running {
+		t.Error("the clock runs while the seek is open")
+	}
+	if at >= time.Minute {
+		t.Errorf("the picture's clock jumped to %v, want it held where playback was", at)
 	}
 }
 

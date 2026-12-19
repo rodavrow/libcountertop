@@ -13,12 +13,30 @@ type Beneath struct {
 	Stalled  func()
 	Resumed  func()
 
-	mu    sync.Mutex
-	c     *surface.Client
-	kept  uint32
-	spec  Spec
-	dy    int
-	moved chan struct{}
+	mu     sync.Mutex
+	c      *surface.Client
+	kept   uint32
+	spec   Spec
+	dy     int
+	window geometry.Rect
+	moved  chan struct{}
+}
+
+func (b *Beneath) Float(at geometry.Rect) {
+	b.mu.Lock()
+	b.window = at
+	moved := b.wake()
+	b.mu.Unlock()
+	select {
+	case moved <- struct{}{}:
+	default:
+	}
+}
+
+func (b *Beneath) Window() geometry.Rect {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.window
 }
 
 func (b *Beneath) Slide(dy int) {

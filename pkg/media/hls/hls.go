@@ -20,14 +20,15 @@ import (
 	"github.com/asticode/go-astits"
 	"github.com/bluenviron/gohlslib/v2/pkg/playlist"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/h264"
+	"github.com/bluenviron/mediacommon/v2/pkg/codecs/mpeg1audio"
 	"github.com/bluenviron/mediacommon/v2/pkg/codecs/mpeg4audio"
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/fmp4"
 	mp4codecs "github.com/bluenviron/mediacommon/v2/pkg/formats/mp4/codecs"
 	"github.com/bluenviron/mediacommon/v2/pkg/formats/mpegts"
 	tscodecs "github.com/bluenviron/mediacommon/v2/pkg/formats/mpegts/codecs"
-	"github.com/tphakala/go-aac/pcm"
 
 	"github.com/ygelfand/libcountertop/pkg/fetch"
+	mediacodec "github.com/ygelfand/libcountertop/pkg/media/codec"
 )
 
 type Options struct {
@@ -70,10 +71,10 @@ type Stream struct {
 	oldest, edge, seen time.Time
 
 	wall     time.Time
-	dec      *pcm.FrameDecoder
-	channels int
+	life     context.Context
+	voice    *mediacodec.Sound
+	rate     int
 	resample func([]int16) []int16
-	decoded  []byte
 
 	ended  bool
 	start  time.Duration
@@ -141,6 +142,7 @@ func Open(ctx context.Context, master string, o Options) (*Stream, error) {
 	run, cancel := context.WithCancel(context.Background())
 	s := &Stream{
 		o:        o,
+		life:     run,
 		cancel:   cancel,
 		done:     make(chan struct{}),
 		sized:    make(chan struct{}),
@@ -825,7 +827,8 @@ func (s *Stream) transport(data []byte, video, audio bool) error {
 		return err
 	}
 	r.OnDecodeError(func(err error) { slog.Debug("hls ts", "err", err) })
-	pictured := false
+	pictured, heard := false, false
+	var unheard []string
 	var cut *pictureCutter
 	for _, t := range r.Tracks() {
 		switch c := t.Codec.(type) {
@@ -839,6 +842,7 @@ func (s *Stream) transport(data []byte, video, audio bool) error {
 				})
 			}
 		case *tscodecs.MPEG4Audio:
+			heard = true
 			if audio {
 				cfg := c.Config
 				r.OnDataMPEG4Audio(
@@ -846,7 +850,42 @@ func (s *Stream) transport(data []byte, video, audio bool) error {
 					func(pts int64, aus [][]byte) error { return s.aac(cfg, ticks(pts), aus) },
 				)
 			}
+		case *tscodecs.AC3:
+			heard = true
+			if audio {
+				r.OnDataAC32(t, func(pts int64, frames [][]byte) error {
+					return s.hear(mediacodec.AC3, nil, ticks(pts), frames)
+				})
+			}
+		case *tscodecs.EAC3:
+			heard = true
+			if audio {
+				r.OnDataEAC32(t, func(pts int64, frames [][]byte) error {
+					return s.hear(mediacodec.EAC3, nil, ticks(pts), frames)
+				})
+			}
+		case *tscodecs.MPEG1Audio:
+			heard = true
+			if audio {
+				r.OnDataMPEG1Audio(t, func(pts int64, frames [][]byte) error {
+					return s.hear(mediacodec.MP3, nil, ticks(pts), frames)
+				})
+			}
+		case *tscodecs.Opus:
+			heard = true
+			if audio {
+				r.OnDataOpus(t, func(pts int64, packets [][]byte) error {
+					return s.hear(mediacodec.Opus, nil, ticks(pts), packets)
+				})
+			}
+		default:
+			if !c.IsVideo() {
+				unheard = append(unheard, strings.TrimPrefix(fmt.Sprintf("%T", c), "*codecs."))
+			}
 		}
+	}
+	if audio && !heard && len(unheard) > 0 {
+		return fmt.Errorf("audio: %s in TS is not a format this plays", strings.Join(unheard, ", "))
 	}
 	if video && !pictured {
 		s.measured()
@@ -1121,59 +1160,75 @@ func syncsafe(b []byte) int {
 }
 
 func (s *Stream) aac(cfg mpeg4audio.AudioSpecificConfig, at time.Duration, aus [][]byte) error {
-	if s.dec == nil {
-		asc, err := cfg.Marshal()
-		if err != nil {
-			return err
-		}
-		dec, err := pcm.NewRawDecoder(asc)
-		if err != nil {
-			return fmt.Errorf("audio: %w", err)
-		}
-		s.dec, s.channels = dec, dec.Channels()
-		s.resample = func(p []int16) []int16 { return p }
-		if s.o.Resample != nil && dec.SampleRate() != outRate {
-			s.resample = s.o.Resample(dec.SampleRate())
-		}
-		slog.Debug("hls audio", "rate", dec.SampleRate(), "channels", s.channels)
-		s.anchor.Do(func() {
-			s.origin = at
-			s.mu.Lock()
-			s.began = s.wall
-			s.mu.Unlock()
-			close(s.anchored)
-		})
+	asc, err := cfg.Marshal()
+	if err != nil {
+		return err
 	}
-	for _, au := range aus {
-		out, _, err := s.dec.DecodeFrame(s.decoded[:0], au)
-		if err != nil {
-			continue
-		}
-		s.decoded = out
-		s.sound(s.resample(stereo(out, s.channels)))
+	return s.hear(mediacodec.AAC, asc, at, aus)
+}
+
+func layerThree(frame []byte) error {
+	var h mpeg1audio.FrameHeader
+	if err := h.Unmarshal(frame); err != nil {
+		return fmt.Errorf("MPEG audio header: %w", err)
+	}
+	if h.Layer != 3 {
+		return fmt.Errorf("%w: MPEG audio Layer %d", mediacodec.ErrUnplayable, h.Layer)
 	}
 	return nil
 }
 
-func ticks(pts int64) time.Duration {
-	return time.Duration(pts) * time.Second / tsClock
+func (s *Stream) hear(name string, private []byte, at time.Duration, frames [][]byte) error {
+	if s.voice == nil {
+		if name == mediacodec.MP3 && len(frames) > 0 {
+			if err := layerThree(frames[0]); err != nil {
+				return fmt.Errorf("audio: %w", err)
+			}
+		}
+		v, err := mediacodec.Audio(s.life, name, private, 0)
+		if err != nil {
+			return fmt.Errorf("audio: %w", err)
+		}
+		s.voice = v
+		slog.Debug("hls audio", "codec", name)
+	}
+	for _, f := range frames {
+		out, err := s.voice.Decode(f)
+		if errors.Is(err, mediacodec.ErrUnplayable) {
+			return fmt.Errorf("audio: %w", err)
+		}
+		if len(out) == 0 {
+			continue
+		}
+		if r := s.voice.Rate(); r != s.rate {
+			s.tune(r)
+		}
+		s.begin(at)
+		s.sound(s.resample(out))
+	}
+	return nil
 }
 
-func stereo(b []byte, channels int) []int16 {
-	n := len(b) / 2
-	if channels == 1 {
-		out := make([]int16, 2*n)
-		for i := range n {
-			v := int16(binary.LittleEndian.Uint16(b[2*i:]))
-			out[2*i], out[2*i+1] = v, v
-		}
-		return out
+func (s *Stream) begin(at time.Duration) {
+	s.anchor.Do(func() {
+		s.origin = at
+		s.mu.Lock()
+		s.began = s.wall
+		s.mu.Unlock()
+		close(s.anchored)
+	})
+}
+
+func (s *Stream) tune(rate int) {
+	s.rate = rate
+	s.resample = func(p []int16) []int16 { return p }
+	if s.o.Resample != nil && rate != outRate {
+		s.resample = s.o.Resample(rate)
 	}
-	out := make([]int16, n)
-	for i := range n {
-		out[i] = int16(binary.LittleEndian.Uint16(b[2*i:]))
-	}
-	return out
+}
+
+func ticks(pts int64) time.Duration {
+	return time.Duration(pts) * time.Second / tsClock
 }
 
 func (s *Stream) sound(p []int16) {

@@ -100,19 +100,32 @@ func (p *Renderer) Body(w *gogui.Window) gogui.View {
 			Content: []gogui.View{b},
 		})))
 	}
+	layers = append(layers, widgets.LeaveCorner(
+		p.options.UI.Presses.Pressable,
+		"player-close",
+		widgets.CornerFloating,
+		p.options.Shell.Controls(),
+		p.options.Shell.Pop,
+	))
+	if music := p.options.Music; music != nil && p.options.Player.From() == nowplaying.FromGroup {
+		layers = append(layers, widgets.IconCorner(
+			p.options.UI.Presses.Pressable,
+			"player-music",
+			"mdi:music-box-multiple",
+			vw,
+			widgets.CornerFloating,
+			p.options.Shell.Controls(),
+			func() {
+				p.options.Shell.Pop()
+				music()
+			},
+		))
+	}
 	return gogui.Column(gogui.ContainerCfg{
 		Sizing:  gogui.FillFill,
 		Padding: gogui.NoPadding,
 		Color:   gogui.CurrentTheme().Cfg.ColorBackground,
-		Content: append(layers,
-			widgets.LeaveCorner(
-				p.options.UI.Presses.Pressable,
-				"player-close",
-				widgets.CornerFloating,
-				p.options.Shell.Controls(),
-				p.options.Shell.Pop,
-			),
-		),
+		Content: layers,
 	})
 }
 

@@ -34,6 +34,19 @@ func Table() *setting.Table[schema.Media] {
 				},
 				func(m *schema.Media) *bool { return &m.Mini },
 			),
+			setting.Count(
+				setting.Setting[schema.Media]{
+					Name:   "picture_size",
+					Group:  volume.MediaGroup,
+					ID:     "picture_in_picture_size",
+					Icon:   "mdi:picture-in-picture-bottom-right",
+					Slider: true,
+					Min:    0,
+					Max:    schema.MaxPictureSize,
+					Unit:   "%",
+				},
+				func(m *schema.Media) *int { return &m.PictureSize },
+			),
 			setting.Flag(
 				setting.Setting[schema.Media]{
 					Name:  "background",

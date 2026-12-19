@@ -128,15 +128,6 @@ func (a *App) about(w *gogui.Window, it plex.Item) gogui.View {
 	if mark := a.watchedChip(it); mark != nil && !it.Playable() {
 		views = append(views, mark)
 	}
-	a.mu.Lock()
-	failed := a.failed == it.RatingKey
-	a.mu.Unlock()
-	if broke, ok := a.o.Plex.Player().Failed(); ok && broke.RatingKey == it.RatingKey {
-		failed = true
-	}
-	if failed {
-		views = append(views, wrap(say.T("plex.cantplay"), widgets.Secondary()))
-	}
 	return gogui.Column(gogui.ContainerCfg{
 		Sizing: gogui.FillFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingMedium,
 		Content: views,

@@ -50,9 +50,9 @@ func (k *fakeKeys) Read([]int16) (int, error)            { return 0, nil }
 func (k *fakeKeys) Origin() (time.Duration, bool)        { return 0, false }
 func (k *fakeKeys) Fail(error)                           {}
 
-func (k *fakeKeys) Video(width, height int) playback.Picture {
+func (k *fakeKeys) Video(codec uint32, width, height int) playback.Picture {
 	return playback.Picture{
-		Codec:  playback.H264,
+		Codec:  codec,
 		Width:  width,
 		Height: height,
 		Sealed: func(context.Context) ([]byte, time.Duration, *cenc.Crypt, error) { return nil, 0, nil, nil },

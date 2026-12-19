@@ -50,6 +50,7 @@ type session struct {
 	shown   bool
 	why     string
 	audible bool
+	duplex  bool
 	talker  doorbell.Talker
 	hold    *shell.Hold
 	endTalk context.CancelFunc
@@ -103,6 +104,7 @@ func (l *session) start() {
 	l.stop = stop
 	cfg := l.v.o.Settings.Read()
 	l.audible = l.view.rang && cfg.Answer.Audible(cfg.Doors[l.slot])
+	l.duplex = cfg.Doors[l.slot].Duplex
 	l.quality = cfg.Doors[l.slot].Stream
 	if v := l.v.o.Bell.LockState(l.slot); v != nil {
 		l.lock = v
@@ -284,7 +286,7 @@ func (l *session) play(pcm []int16) {
 		return
 	}
 	l.mu.Lock()
-	on := l.audible && l.talker == nil
+	on := l.audible && (l.duplex || l.talker == nil)
 	l.mu.Unlock()
 	if on && sp.Queued() <= heardAhead {
 		sp.Play(pcm)

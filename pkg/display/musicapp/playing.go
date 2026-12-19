@@ -88,7 +88,7 @@ func (a *App) chip(w *gogui.Window, s *musicassistant.Speaker, n int) gogui.View
 	glyph.Color = st.Color
 	content := []gogui.View{
 		gogui.Label(icons.Glyph(icons.Named("mdi:speaker")), glyph),
-		gogui.Label(widgets.Ellipsize(w, s.Name, st, reach*6), st),
+		gogui.Label(widgets.Ellipsize(w, label(s), st, reach*6), st),
 	}
 	if n > 1 {
 		content = append(content, gogui.Label(icons.Glyph(icons.Named("mdi:menu-down")), glyph))
@@ -124,16 +124,26 @@ func (a *App) transport(
 	if now.State == "playing" {
 		middle = "mdi:pause"
 	}
+	keys := []gogui.View{
+		key("music-previous", "mdi:skip-previous", "media_previous_track", style.Rest),
+		key("music-play", middle, "media_play_pause", style.Chosen),
+		key("music-next", "mdi:skip-next", "media_next_track", style.Rest),
+	}
+	if s.Mine && a.o.Player != nil && a.o.Player.Active() {
+		expand := gogui.CurrentTheme().TextStyleIconMedium
+		expand.Size = reach * 0.7
+		keys = append(keys, a.o.UI.Toolkit.KeyButton("music-player", gogui.IconExpand, expand,
+			style.Rest, func(e gogui.EventCtx) {
+				a.toPlayer()
+				e.Consume()
+			}))
+	}
 	return gogui.Row(gogui.ContainerCfg{
 		Sizing:  gogui.FitFit,
 		Padding: gogui.NoPadding,
 		Spacing: gogui.SpacingPx(reach * 0.4),
 		VAlign:  gogui.VAlignMiddle,
-		Content: []gogui.View{
-			key("music-previous", "mdi:skip-previous", "media_previous_track", style.Rest),
-			key("music-play", middle, "media_play_pause", style.Chosen),
-			key("music-next", "mdi:skip-next", "media_next_track", style.Rest),
-		},
+		Content: keys,
 	})
 }
 

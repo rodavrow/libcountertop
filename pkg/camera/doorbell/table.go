@@ -110,5 +110,9 @@ func slotRows(i int) []Setting {
 			schema.DoorbellTalks(),
 			func(c *schema.Doorbell) *schema.DoorbellTalk { return &door(c).Talk },
 		),
+		setting.Flag(
+			Setting{Name: name("full_duplex"), Group: Group, Icon: "mdi:swap-horizontal"},
+			func(c *schema.Doorbell) *bool { return &door(c).Duplex },
+		),
 	}
 }

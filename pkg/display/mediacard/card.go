@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"sync"
 	"time"
 
@@ -51,7 +52,14 @@ func (c *Card) SetAutoplay(on bool) { c.change("autoplay", setting.OnOff(on)) }
 
 func (c *Card) SetPlayerStart(p config.PlayerStart) { c.change("player", string(p)) }
 func (c *Card) SetMini(on bool)                     { c.change("mini", setting.OnOff(on)) }
-func (c *Card) SetBackground(on bool)               { c.change("background", setting.OnOff(on)) }
+func (c *Card) PictureSize() int                    { return c.options.Media.Read().PictureSize }
+
+func (c *Card) SetPictureSize(
+	percent int,
+) {
+	c.change("picture_size", strconv.Itoa(percent))
+}
+func (c *Card) SetBackground(on bool) { c.change("background", setting.OnOff(on)) }
 
 func (c *Card) change(name, value string) {
 	if err := c.settings.Change(name, value); err != nil {
@@ -181,6 +189,11 @@ func (c *Card) Follow() {
 }
 
 func (c *Card) Open() { c.open() }
+
+func (c *Card) Active() bool {
+	now := c.options.Player.Now()
+	return now.Playing || now.Paused
+}
 
 func (c *Card) start(src Source) {
 	if c.video() {

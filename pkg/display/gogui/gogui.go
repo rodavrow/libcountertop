@@ -42,6 +42,9 @@ const (
 	slotGradient = 3
 	slotImage    = 4
 
+	runReplace = 1 << 31
+	cutShader  = "countertop:cut"
+
 	quadFloats = 36
 	runWords   = 40
 
@@ -612,6 +615,14 @@ func (r *Renderer) quad(x, y, w, h float32, c gui.Color, radius, thickness float
 	r.push(&v)
 }
 
+func Cut() *gui.Shader { return &gui.Shader{GLSL: cutShader} }
+
+func (r *Renderer) cut(x, y, w, h float32) {
+	r.run(slotSolid|runReplace, 0)
+	v := buildQuad(x, y, w, h, gui.Color{}, 0, 0)
+	r.push(&v)
+}
+
 func (r *Renderer) setClip(x, y, w, h float32) {
 	cx, cy, cw, ch := clipRect(x, y, w, h)
 	r.clip = [4]uint32{
@@ -728,6 +739,10 @@ func (r *Renderer) draw(w *gui.Window) (Stats, error) {
 			r.image(c)
 		case gui.RenderSvg:
 			r.triangles(c)
+		case gui.RenderCustomShader:
+			if c.Shader != nil && c.Shader.GLSL == cutShader {
+				r.cut(c.X, c.Y, c.W, c.H)
+			}
 		case gui.RenderRotateBegin:
 			r.spin = glyph.AffineRotationAround(c.RotAngle*math.Pi/180, c.RotCX, c.RotCY)
 		case gui.RenderRotateEnd:

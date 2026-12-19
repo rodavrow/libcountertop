@@ -4,53 +4,48 @@ import (
 	"slices"
 	"testing"
 
+	gogui "github.com/go-gui-org/go-gui/gui"
+
 	"github.com/ygelfand/libcountertop/pkg/settings/schema"
 )
 
-func TestSmallerIconsStartWithMoreColumns(t *testing.T) {
-	small := columnsFor(1100, schema.AppIconsSmall)
-	medium := columnsFor(1100, schema.AppIconsMedium)
-	large := columnsFor(1100, schema.AppIconsLarge)
-	if small <= medium || medium <= large || large < 3 {
-		t.Errorf("columns small %d, medium %d, large %d", small, medium, large)
+func TestTheIconSettingSizesTheIcons(t *testing.T) {
+	small := gridFor(1100, schema.AppIconsSmall)
+	medium := gridFor(1100, schema.AppIconsMedium)
+	large := gridFor(1100, schema.AppIconsLarge)
+	if small.icon >= medium.icon || medium.icon >= large.icon {
+		t.Errorf("icons small %v, medium %v, large %v", small.icon, medium.icon, large.icon)
 	}
-	if columnsFor(1100, "") != medium {
+	if small.cols <= medium.cols || medium.cols <= large.cols || large.cols < 3 {
+		t.Errorf("columns small %d, medium %d, large %d", small.cols, medium.cols, large.cols)
+	}
+	if gridFor(1100, "") != medium {
 		t.Error("no icon size is not medium")
 	}
 }
 
-func TestTheGridShrinksUntilEverySectionFits(t *testing.T) {
-	counts := []int{6, 6, 3, 6, 2}
-	roomy := fitted(1100, 5000, 40, schema.AppIconsLarge, counts)
-	if roomy.cols != columnsFor(1100, schema.AppIconsLarge) {
-		t.Errorf("with room to spare the grid has %d columns, want the icon size's own", roomy.cols)
+func TestTileTextAndIconsComeFromTheTheme(t *testing.T) {
+	text := gogui.CurrentTheme().Cfg.TextStyleDef.Size
+	g := gridFor(1100, schema.AppIconsMedium)
+	if g.name != text || g.icon != text*iconInText {
+		t.Errorf("name %v icon %v, want %v and %v from the theme's text size",
+			g.name, g.icon, text, text*iconInText)
 	}
-	room := roomy.need(40, counts) - 1
-	tight := fitted(1100, room, 40, schema.AppIconsLarge, counts)
-	if tight.cols <= roomy.cols || tight.need(40, counts) > room {
-		t.Errorf(
-			"tight room: %d columns needing %v of %v",
-			tight.cols,
-			tight.need(40, counts),
-			room,
-		)
+	if g.side < text*tileWideInText {
+		t.Errorf("tiles %v wide, narrower than %v", g.side, text*tileWideInText)
 	}
-	cramped := fitted(1100, 10, 40, schema.AppIconsLarge, counts)
-	if cramped.cols != mostColumns {
-		t.Errorf("no room at all: %d columns, want the most, %d", cramped.cols, mostColumns)
+	if wide := gridFor(2200, schema.AppIconsMedium); wide.name != g.name || wide.icon != g.icon {
+		t.Error("a wider screen changed the text or icon size")
 	}
 }
 
-func TestATouchFindsItsTileWithShorterRows(t *testing.T) {
-	g := gridOf(1000, 5)
+func TestATouchFindsItsTile(t *testing.T) {
+	g := gridFor(1000, schema.AppIconsMedium)
 	for n := range 12 {
 		at := g.cell(n)
 		if got := g.at(float32(at.X)+g.side/2, float32(at.Y)+g.tall/2, 12); got != n {
 			t.Errorf("the middle of tile %d finds %d", n, got)
 		}
-	}
-	if g.tall >= g.side {
-		t.Error("tiles are no shorter than they are wide")
 	}
 }
 

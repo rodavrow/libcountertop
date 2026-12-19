@@ -234,7 +234,7 @@ func (t Tile) Domain() string { return homeassistant.Entity{ID: t.ID}.Domain() }
 func (b *Board) controls(domain string) bool {
 	for _, s := range b.engine.selections {
 		if slices.Contains(s.Filter.Domains, domain) {
-			return s.Controlled() || (s.Key == "switches" && b.engine.Combined())
+			return !s.Pick().Empty()
 		}
 	}
 	return false

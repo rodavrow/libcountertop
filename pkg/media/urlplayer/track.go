@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -142,11 +144,19 @@ func (t *track) begin(ctx context.Context) error {
 	format := sniff(head, contentType)
 	t.format = format
 	switch format {
+	case "":
+		return fmt.Errorf(
+			"%w: the server sent %s",
+			errUnplayable,
+			sent(contentType, s.size, len(head)),
+		)
 	case HLS:
 		s.body.Close()
 		return t.openHLS(ctx)
 	case MP4:
 		return t.openMP4(ctx, s)
+	case AVI:
+		return t.openAVI(ctx, s)
 	}
 	var tag, pace int64
 	if format == MP3 {
@@ -156,6 +166,11 @@ func (t *track) begin(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	length := time.Duration(t.media.Duration * float64(time.Second))
+	if m, ok := dec.(*matroska); ok && m.demux.Duration() > 0 {
+		length = m.demux.Duration()
+	}
+	s.window(length)
 	if t.at > 0 {
 		dec, err = t.jump(format, s, br, dec, tag, pace)
 		if err != nil {
@@ -164,22 +179,25 @@ func (t *track) begin(ctx context.Context) error {
 	}
 	if m, ok := dec.(*matroska); ok && t.screen {
 		if video, ok := m.demux.Paired(); ok {
+			slog.Debug("the url player found matroska video", "codec", video.Codec,
+				"width", video.Width, "height", video.Height, "private", len(video.Private))
 			pic, err := matroskaPicture(video.Codec, video.Private, video.Width, video.Height)
-			if err == nil {
-				x := startMuxed(
-					ctx,
-					m.paired(video.Number),
-					m.frame,
-					m.hz,
-					time.Duration(m.from),
-					pic,
-				)
-				if first := x.begins(); !t.seekable && first > t.at+offsetStart {
-					t.at = first
-				}
-				dec = x
-				t.picture = pic.playback()
+			if err != nil {
+				return err
 			}
+			x := startMuxed(
+				ctx,
+				m.paired(video.Number),
+				m.frame,
+				m.hz,
+				time.Duration(m.from),
+				pic,
+			)
+			if first := x.begins(); !t.seekable && first > t.at+offsetStart {
+				t.at = first
+			}
+			dec = x
+			t.picture = pic.playback()
 		}
 	}
 	return t.use(dec)
@@ -224,10 +242,19 @@ func (t *track) jump(
 		if err := d.demux.Index(); err != nil {
 			return skip()
 		}
-		if off, _, ok := d.demux.Cue(int64(t.at)); ok {
-			s.ranged.From(off)
-			d.demux.Restart(s.ranged, off)
+		here := d.demux.Offset()
+		if at, ok := d.demux.CuesAt(); ok {
+			s.ranged.From(at)
+			if err := d.demux.ReadCues(s.ranged); err != nil {
+				slog.Debug("the url player found no matroska cues", "at", at, "err", err)
+			}
 		}
+		off, _, ok := d.demux.Cue(int64(t.at))
+		if !ok {
+			off = here
+		}
+		s.ranged.From(off)
+		d.demux.Restart(s.ranged, off)
 		return d, nil
 	}
 	off := int64(-1)

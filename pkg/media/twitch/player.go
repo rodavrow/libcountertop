@@ -45,7 +45,6 @@ type Player struct {
 	mu      sync.Mutex
 	player  *urlplayer.Player
 	playing *playing
-	failed  *Item
 	blocker *Blocker
 	toast   string
 	toastAt time.Time
@@ -132,10 +131,11 @@ func (p *Player) note(s string) {
 
 func (p *Player) Play(it Item, from time.Duration) error {
 	p.stop(false)
-	p.mu.Lock()
-	p.failed = nil
-	p.mu.Unlock()
-	return p.start(it, from, 0)
+	err := p.start(it, from, 0)
+	if err != nil {
+		p.o.Output.Failed(err)
+	}
+	return err
 }
 
 func (p *Player) start(it Item, from time.Duration, tries int) error {
@@ -452,15 +452,6 @@ func (p *Player) Starting() (Item, bool) {
 	return now.item, true
 }
 
-func (p *Player) Failed() (Item, bool) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if p.failed == nil {
-		return Item{}, false
-	}
-	return *p.failed, true
-}
-
 func (p *Player) finished() {
 	p.mu.Lock()
 	if p.playing != nil {
@@ -494,9 +485,6 @@ func (p *Player) follow(ctx context.Context, player *urlplayer.Player, now *play
 					return
 				}
 			}
-			p.mu.Lock()
-			p.failed = &now.item
-			p.mu.Unlock()
 			p.stop(false)
 			return
 		}

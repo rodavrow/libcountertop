@@ -88,15 +88,12 @@ func (kit *Toolkit) PageFrame(w *gogui.Window, p FrameOptions) gogui.View {
 		head = append(head, p.Head(w))
 	} else {
 		head = append(head, gogui.Label(p.Title, t.TextStyleDisplay))
-		if p.Settings != nil {
-			head = append(
-				head,
-				gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding}),
-			)
-		}
 	}
 	if p.Settings != nil {
-		head = append(head, SettingsButton(kit.Pressable, "settings", CornerSolid, 1, p.Settings))
+		head = append(head,
+			gogui.Row(gogui.ContainerCfg{Sizing: gogui.FillFit, Padding: gogui.NoPadding}),
+			SettingsButton(kit.Pressable, "settings", CornerSolid, 1, p.Settings),
+		)
 	}
 	header := []gogui.View{gogui.Row(gogui.ContainerCfg{
 		Sizing:  gogui.FillFit,
