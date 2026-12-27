@@ -256,7 +256,24 @@ func (s *Service) Watch(bouquet string, ch Channel) error {
 		programme = sh.value.For(ch.Ref).Title
 	}
 	s.mu.Unlock()
-	return s.player.Play(Playing{Bouquet: bouquet, Channel: ch, Programme: programme})
+	return s.player.Play(Playing{
+		Bouquet: bouquet, Channel: ch, Programme: programme,
+		Track: s.o.Settings.Read().Tracks[ch.Ref],
+	})
+}
+
+// PickTrack remembers an audio track for a channel and switches to it if that channel plays.
+func (s *Service) PickTrack(ref, track string) error {
+	err := s.o.Settings.Update(func(c *schema.StreamHub) {
+		if c.Tracks == nil {
+			c.Tracks = map[string]string{}
+		}
+		c.Tracks[ref] = track
+	})
+	if err != nil {
+		slog.Error("saving the streamhub audio track failed", "err", err)
+	}
+	return s.player.Switch(ref, track)
 }
 
 func (s *Service) Watching() (Playing, bool) {

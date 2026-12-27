@@ -103,6 +103,7 @@ func (s Shared) Clone() Shared {
 	s.Home = s.Home.Clone()
 	s.HomeAlarm = s.HomeAlarm.Clone()
 	s.Thermostat = s.Thermostat.Clone()
+	s.StreamHub = s.StreamHub.Clone()
 	s.Apps = s.Apps.Clone()
 	s.Dashboards = s.Dashboards.Clone()
 	s.Todo = s.Todo.Clone()

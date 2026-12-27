@@ -31,6 +31,8 @@ type Playing struct {
 	Bouquet   string
 	Channel   Channel
 	Programme string
+	// Track is the audio track asked for, empty for the server's default.
+	Track string
 }
 
 type screen interface {
@@ -63,6 +65,8 @@ type Player struct {
 type playing struct {
 	now     Playing
 	session string
+	track   string
+	tracks  []Track
 	cancel  context.CancelFunc
 	tries   int
 	parked  bool
@@ -110,6 +114,30 @@ func NewPlayer(o PlayerOptions, c *Client) *Player {
 
 func (p *Player) Play(now Playing) error { return p.play(now, 0, nil) }
 
+// Switch plays the channel again with another audio track, unless that channel has been left
+// or already plays it.
+func (p *Player) Switch(ref, track string) error {
+	p.mu.Lock()
+	pl := p.playing
+	p.mu.Unlock()
+	if pl == nil || pl.now.Channel.Ref != ref || pl.track == track {
+		return nil
+	}
+	now := pl.now
+	now.Track = track
+	return p.play(now, 0, pl)
+}
+
+// Tracks is the audio tracks of the channel playing and the id of the one heard.
+func (p *Player) Tracks() ([]Track, string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.playing == nil {
+		return nil, ""
+	}
+	return p.playing.tracks, p.playing.track
+}
+
 // play frees the receiver's tuner before asking for the next channel, and never has two
 // requests for a channel out at once: the receiver has one tuner, and the server keeps a
 // session, and the tuner with it, until it is told to stop. A play for only goes ahead just
@@ -134,7 +162,7 @@ func (p *Player) play(now Playing, tries int, only *playing) error {
 		return nil
 	}
 	ctx, done := context.WithTimeout(context.Background(), startTime)
-	s, err := p.client.Start(ctx, now.Channel.Ref)
+	s, err := p.client.Start(ctx, now.Channel.Ref, now.Track)
 	done()
 
 	p.mu.Lock()
@@ -157,7 +185,9 @@ func (p *Player) play(now Playing, tries int, only *playing) error {
 	}
 	sc := p.screen
 	ctx, cancel := context.WithCancel(context.Background())
-	pl := &playing{now: now, session: s.ID, cancel: cancel, tries: tries}
+	pl := &playing{
+		now: now, session: s.ID, track: s.Track, tracks: s.Tracks, cancel: cancel, tries: tries,
+	}
 	p.playing = pl
 	p.mu.Unlock()
 	media := cast.Media{

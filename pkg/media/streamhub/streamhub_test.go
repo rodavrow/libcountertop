@@ -27,6 +27,7 @@ type hub struct {
 	live     map[string]string
 	started  int
 	hold     chan struct{}
+	tracks   []Track
 }
 
 func newHub(t *testing.T) *hub {
@@ -116,13 +117,19 @@ func (h *hub) login(w http.ResponseWriter, r *http.Request) {
 
 func (h *hub) start(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		SRef string `json:"sRef"`
+		SRef  string  `json:"sRef"`
+		Track *string `json:"audioTrack"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&in)
 	h.mu.Lock()
 	h.started++
 	id := fmt.Sprint("h", h.started)
-	h.calls = append(h.calls, "start "+in.SRef)
+	call := "start " + in.SRef
+	if in.Track != nil {
+		call += " track " + *in.Track
+	}
+	h.calls = append(h.calls, call)
+	tracks := h.tracks
 	hold := h.hold
 	h.hold = nil
 	h.mu.Unlock()
@@ -132,9 +139,17 @@ func (h *hub) start(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	h.live[id] = in.SRef
 	h.mu.Unlock()
-	_ = json.NewEncoder(w).Encode(map[string]string{
-		"sessionId": id, "playlist": "/hls/" + id + "/index.m3u8",
-	})
+	reply := map[string]any{"sessionId": id, "playlist": "/hls/" + id + "/index.m3u8"}
+	if len(tracks) > 0 {
+		reply["audioTracks"] = tracks
+		reply["audioTrack"] = tracks[0].ID
+		for _, track := range tracks {
+			if in.Track != nil && *in.Track == track.ID {
+				reply["audioTrack"] = track.ID
+			}
+		}
+	}
+	_ = json.NewEncoder(w).Encode(reply)
 }
 
 func (h *hub) stop(w http.ResponseWriter, r *http.Request) {

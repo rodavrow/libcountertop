@@ -268,6 +268,7 @@ var Shared = Coverage{
 
 		"StreamHub.Bouquet": "the bouquet last opened on the Satellite TV app",
 		"StreamHub.Channel": "the channel last watched on the Satellite TV app",
+		"StreamHub.Tracks":  "the audio tracks picked per channel on the Satellite TV app",
 
 		"Apps.Sections": "the web page's App groups section, one row per app",
 		"Apps.Groups":   "the same section's group editor",
