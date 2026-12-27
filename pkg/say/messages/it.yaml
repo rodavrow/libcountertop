@@ -2524,6 +2524,7 @@ streamhub:
   receiver: "Il ricevitore non è raggiungibile"
   broken: "Questo canale non può essere riprodotto in questo momento"
   watch: "Guarda"
+  audio: "Traccia audio"
 style:
   eink: E-ink
   glass: Vetro

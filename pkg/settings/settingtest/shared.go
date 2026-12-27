@@ -248,6 +248,7 @@ var Shared = Coverage{
 	ByHand: map[string]string{
 		"StreamHub.Bouquet": "the bouquet last opened on the Satellite TV app",
 		"StreamHub.Channel": "the channel last watched on the Satellite TV app",
+		"StreamHub.Tracks":  "the audio tracks picked per channel on the Satellite TV app",
 
 		"Wake.Words":  "Home Assistant's, by slot, through the satellite",
 		"Poster.Last": "the picture last shown, written by the poster itself",

@@ -2537,6 +2537,7 @@ streamhub:
   receiver: "The receiver can't be reached"
   broken: "This channel won't play right now"
   watch: "Watch"
+  audio: "Audio track"
 style:
   eink: E-ink
   glass: Glass

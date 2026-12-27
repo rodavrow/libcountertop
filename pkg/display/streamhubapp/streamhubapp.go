@@ -51,7 +51,7 @@ type App struct {
 	filter  string
 	shift   time.Duration
 	shown   *programme
-	listing bool
+	panel   panel
 	zapped  time.Time
 	fade    *time.Timer
 }
@@ -190,6 +190,7 @@ func filtered(all []streamhub.Bouquet, want string) []streamhub.Bouquet {
 }
 
 func (a *App) watch(bouquet string, c streamhub.Channel) {
+	a.closePanel(audioPanel)
 	safe.Go("streamhub watch", func() {
 		if err := a.o.StreamHub.Watch(bouquet, c); err != nil {
 			slog.Warn("streamhub watch", "channel", c.Name, "err", err)

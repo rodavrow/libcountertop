@@ -2524,6 +2524,7 @@ streamhub:
   receiver: "Không kết nối được đầu thu"
   broken: "Hiện không phát được kênh này"
   watch: "Xem"
+  audio: "Bản âm thanh"
 style:
   eink: E-ink
   glass: Kính

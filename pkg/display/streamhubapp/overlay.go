@@ -90,6 +90,7 @@ func (a *App) linger() {
 }
 
 func (a *App) zap(by int) {
+	a.closePanel(audioPanel)
 	if _, ok := a.o.StreamHub.Step(by); ok {
 		a.linger()
 	}
@@ -106,10 +107,12 @@ func (a *App) VideoLayer(w *gogui.Window, vw, vh int, shown bool) gogui.View {
 	if !ok {
 		watching = broke
 	}
-	a.mu.Lock()
-	listing := a.listing
-	a.mu.Unlock()
-	if !shown && !listing && !starting && !failed && !a.lingering(time.Now()) {
+	tracks, heard := s.Player().Tracks()
+	open := a.panelOpen()
+	if open == audioPanel && !choice(tracks) {
+		open = noPanel
+	}
+	if !shown && open == noPanel && !starting && !failed && !a.lingering(time.Now()) {
 		return nil
 	}
 	text := a.bannerText(watching)
@@ -119,9 +122,12 @@ func (a *App) VideoLayer(w *gogui.Window, vw, vh int, shown bool) gogui.View {
 	case starting:
 		text.now, text.next, text.progress = say.T("streamhub.starting"), "", 0
 	}
-	layers := []gogui.View{a.banner(w, vw, watching, text, listing)}
-	if listing {
-		layers = append(layers, a.panel(w, vw, vh, watching))
+	layers := []gogui.View{a.banner(w, vw, watching, text, open, choice(tracks))}
+	switch open {
+	case channelPanel:
+		layers = append(layers, a.channelList(w, vw, vh, watching))
+	case audioPanel:
+		layers = append(layers, a.trackList(w, vw, vh, watching.Channel.Ref, tracks, heard))
 	}
 	return gogui.Column(gogui.ContainerCfg{
 		Float: true, FloatAnchor: gogui.FloatTopLeft, FloatTieOff: gogui.FloatTopLeft,
@@ -146,7 +152,8 @@ func (a *App) banner(
 	vw int,
 	watching streamhub.Playing,
 	text bannerText,
-	listing bool,
+	open panel,
+	audio bool,
 ) gogui.View {
 	reach := style.Reach()
 	left := cornerBand()
@@ -160,8 +167,24 @@ func (a *App) banner(
 	small.Color = faint
 	logoH := reach * 0.9
 	logoW := logoH * 5 / 3
-	keys := reach*0.9*3 + 2*gogui.CurrentTheme().Cfg.SpacingSmall
-	room := max(width-logoW-keys-4*gogui.PadMedium, 1)
+	keys := []gogui.View{
+		a.key("streamhub-down", "mdi:chevron-down", false, func() { a.zap(-1) }),
+		a.key("streamhub-up", "mdi:chevron-up", false, func() { a.zap(1) }),
+		a.key("streamhub-list", "mdi:format-list-bulleted", open == channelPanel, func() {
+			a.toggle(channelPanel)
+		}),
+	}
+	if audio {
+		// First, so the other keys stay where they are when a channel has no choice.
+		keys = append([]gogui.View{
+			a.key("streamhub-audio", audioIcon, open == audioPanel, func() {
+				a.toggle(audioPanel)
+			}),
+		}, keys...)
+	}
+	keysW := reach*0.9*float32(len(keys)) +
+		float32(len(keys)-1)*gogui.CurrentTheme().Cfg.SpacingSmall
+	room := max(width-logoW-keysW-4*gogui.PadMedium, 1)
 	lines := []gogui.View{gogui.Label(widgets.Ellipsize(w, text.channel, big, room), big)}
 	if text.now != "" {
 		lines = append(lines, gogui.Label(widgets.Ellipsize(w, text.now, body, room), body))
@@ -187,16 +210,7 @@ func (a *App) banner(
 			}),
 			gogui.Row(gogui.ContainerCfg{
 				Sizing: gogui.FitFit, Padding: gogui.NoPadding, Spacing: gogui.SpacingSmall,
-				Content: []gogui.View{
-					a.key("streamhub-down", "mdi:chevron-down", false, func() { a.zap(-1) }),
-					a.key("streamhub-up", "mdi:chevron-up", false, func() { a.zap(1) }),
-					a.key("streamhub-list", "mdi:format-list-bulleted", listing, func() {
-						a.mu.Lock()
-						a.listing = !a.listing
-						a.mu.Unlock()
-						a.linger()
-					}),
-				},
+				Content: keys,
 			}),
 		},
 	})
@@ -221,11 +235,10 @@ func (a *App) key(id, icon string, on bool, do func()) gogui.View {
 	})
 }
 
-func (a *App) panel(w *gogui.Window, vw, vh int, watching streamhub.Playing) gogui.View {
+func (a *App) channelList(w *gogui.Window, vw, vh int, watching streamhub.Playing) gogui.View {
 	s := a.o.StreamHub
 	reach := style.Reach()
-	width := float32(vw) * panelShare
-	inner := width - 2*gogui.PadMedium
+	inner := panelInner(vw)
 	all, _, _ := s.Channels(watching.Bouquet)
 	on := s.Now(watching.Bouquet)
 	body := gogui.CurrentTheme().Cfg.TextStyleDef
@@ -263,20 +276,10 @@ func (a *App) panel(w *gogui.Window, vw, vh int, watching streamhub.Playing) gog
 				}),
 			},
 		}, func(e gogui.EventCtx) {
-			a.mu.Lock()
-			a.listing = false
-			a.mu.Unlock()
+			a.closePanel(channelPanel)
 			a.watch(watching.Bouquet, c)
 			e.Consume()
 		}))
 	}
-	return gogui.Column(gogui.ContainerCfg{
-		ID:    "streamhub-panel",
-		Float: true, FloatAnchor: gogui.FloatTopRight, FloatTieOff: gogui.FloatTopRight,
-		FloatOffsetX: -reach * 0.4, FloatOffsetY: reach * 2.4,
-		Width: width, Height: float32(vh) * panelTall, Sizing: gogui.FixedFixed,
-		Padding: gogui.PaddingMedium, Spacing: gogui.SpacingSmall, Radius: gogui.RadiusLarge,
-		Color: glass, Scrollable: true, ScrollMode: gogui.ScrollVerticalOnly, Clip: true,
-		OnGesture: a.o.UI.HoldStill, Content: rows,
-	})
+	return a.panelFrame("streamhub-panel", vw, vh, rows)
 }
